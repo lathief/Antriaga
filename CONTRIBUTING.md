@@ -17,6 +17,11 @@
 5. Perbarui dokumentasi pengguna, Swaggo, dan `CHANGELOG.md` bila kontrak berubah (lihat bagian pemeliharaan di `AGENTS.md`).
 6. Di PR, laporkan perintah yang benar-benar dijalankan dengan hasil `LULUS`, `GAGAL`, atau `BELUM DIJALANKAN`.
 
+## Dokumentasi
+
+- **Satu sumber kebenaran per topik.** Kontrak ditulis di `SYSTEM_DESIGN.md`. Dokumen lain menaut ke sana dan hanya menyalin yang dibutuhkan pembaca, supaya satu perubahan aturan tidak menyentuh banyak berkas.
+- **Jeda dokumen.** Sampai Task 2 sampai 10 selesai, hindari dokumen baru selain `worklog.md`, `decisions.md`, dan `CHANGELOG.md`. Bukti kerja lebih berharga daripada rencana tambahan.
+
 ## Keamanan
 
 - Jangan commit API key, pepper, password, atau `.env`.

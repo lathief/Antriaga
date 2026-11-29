@@ -71,6 +71,19 @@ Catat satu entri per pekerjaan. Gunakan ID kartu atau issue, dan sertakan commit
 - **Branch:** `docs/portfolio-reprioritize` sudah di-merge lewat PR #3, jadi pekerjaan ini memakai branch baru dari `master`.
 - **Berikutnya:** Task 2 setelah branch ini di-merge.
 
+## Penyederhanaan cakupan (branch `docs/simplify-scope`)
+
+- **Tujuan dan status:** menerapkan hasil review senior backend, principal, dan DevOps: kurangi yang tidak perlu, tutup celah kecil. Hanya dokumen, tidak ada kode.
+- **Perubahan utama:**
+  - Satu proses `maintenance` menggantikan tiga proses scheduler, dispatcher, dan reaper.
+  - Skema MVP tanpa `priority` dan `last_used_at`. `XAUTOCLAIM` keluar dari alur utama. Ada penanganan pesan PEL tidak terbaca.
+  - Bagian 36–44 dipindah ke `docs/ai/development-workflow.md` (§39–§41 dihapus). Bagian 31–34 diringkas. Kerangka `docs/runbooks/` dihapus.
+  - Rencana: spike MySQL sebagai tes pertama Task 4, kontrak handler, CI bertingkat, profil Compose `core` dan `obs`, deliverable backup dan restore, varian MySQL saja wajib diukur, definisi selesai M1 sampai M3.
+- **Ukuran blueprint:** sebelumnya 3.696 baris, kini 3.133 baris (`wc -l`). Dokumen baru `docs/ai/development-workflow.md` berisi 258 baris.
+- **Pemeriksaan:** pemeriksa tautan relatif dijalankan setelah perubahan. Anchor yang diacu dicocokkan manual dengan judul bagian. Hasil ada di laporan commit.
+- **Belum dijalankan:** lint Markdown. Tidak ada tes runtime karena belum ada kode. Semua catatan baru berstatus rencana dan belum diverifikasi.
+- **Berikutnya:** Task 2 setelah branch ini di-merge.
+
 ## Format entri
 
 ```text

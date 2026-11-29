@@ -43,6 +43,8 @@ Semua berstatus **direncanakan**; belum ada yang diimplementasikan.
 
 ## Tentang proyek ini
 
+**Tujuan inti desain** (belum dibuktikan oleh kode): job yang sudah diterima tidak hilang, dan hanya satu worker yang memegang eksekusi aktif pada satu waktu walau worker mati di tengah proses. Eksekusi tetap at-least-once, jadi efek samping eksternal butuh idempotensi downstream.
+
 Antriaga adalah proyek belajar dan portofolio untuk membuktikan pola keandalan pada sistem antrean: transactional outbox, lease dengan fencing, idempotensi, dan pemulihan setelah crash. Proyek ini **bukan pengganti** library atau layanan matang seperti River, Asynq, atau Temporal. Alasan memilih Redis Streams ditambah outbox MySQL, beserta pembandingnya, ada di [ADR-0001](design/adr/ADR-0001-redis-streams-dengan-mysql-outbox.md). Pengguna, masalah, dan metrik sukses ada di [halaman produk](docs/product.md).
 
 ## Prioritas pengembangan

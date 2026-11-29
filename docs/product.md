@@ -31,7 +31,7 @@ Fitur berikut belum ada pada MVP dan masuk [backlog](post-mvp.md):
 
 - Callback saat job selesai (pengguna saat ini hanya bisa polling).
 - Webhook terdaftar per client (target webhook hanya dari konfigurasi server).
-- Prioritas job (kolom `priority` ada, tetapi tidak dihormati dan tidak diekspos).
+- Prioritas job (tidak ada kolom `priority` pada MVP).
 - Cancel job dan pause queue.
 
 [Kembali ke indeks dokumentasi](README.md)

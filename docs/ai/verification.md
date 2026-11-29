@@ -11,7 +11,7 @@
 | Worker dan concurrency | `go test -race ./... -count=1` pada platform yang mendukung, ditambah tes race integrasi memakai lock/barrier dan waktu MySQL |
 | Endpoint dan rilis | Regenerasi Swaggo dengan CLI yang dipin; periksa diff kontrak. Jalankan [panduan cepat](../getting-started/quickstart.md) dari lingkungan bersih dan cocokkan hasil dengan §22 blueprint |
 
-Target Makefile dan CI mengikuti [blueprint §§19–20 dan §42](../../SYSTEM_DESIGN.md).
+Target Makefile dan CI mengikuti [blueprint §§19–20](../../SYSTEM_DESIGN.md) dan [§42 alur kerja](development-workflow.md).
 
 ## Matriks kegagalan
 

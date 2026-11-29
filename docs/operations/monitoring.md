@@ -26,11 +26,11 @@ Jangan menulis `X-API-Key`, authorization headers, HMAC digest, pepper, payload 
 
 ```bash
 docker compose -f deployments/docker-compose.yml logs --no-log-prefix \
-  api dispatcher worker scheduler reaper \
+  api worker maintenance \
   | jq -c 'select(.job_id == "<JOB_ID>") | {time,component,event,job_id,attempt_number,error_code}'
 ```
 
-Perintah mengasumsikan `jq` tersedia dan semua service menulis JSONL tanpa non-JSON; bila tidak, filter per-service. Pada production gunakan log backend terpusat.
+Perintah mengasumsikan `jq` tersedia dan semua service menulis JSONL tanpa non-JSON; bila tidak, filter per-service. Service Compose adalah `api`, `worker`, dan `maintenance`. Nilai `component` di log tetap `api`, `worker`, `scheduler`, `dispatcher`, dan `reaper`. Pada production gunakan log backend terpusat.
 
 ## Metrics yang direkomendasikan
 
@@ -51,7 +51,7 @@ Metric name adalah bagian dari **desain** yang perlu diuji setelah implementasi.
 
 ## Endpoint metrics dan liveness per proses (direncanakan)
 
-Selain API, setiap binary (worker, dispatcher, scheduler, reaper) direncanakan membuka listener kecil pada `METRICS_ADDR` untuk `/metrics` dan liveness. Port ini hanya untuk jaringan internal. Detail variabel ada di [konfigurasi](../reference/configuration.md). Belum diimplementasikan.
+Selain API, setiap proses (`worker` dan `maintenance`) direncanakan membuka listener kecil pada `METRICS_ADDR` untuk `/metrics` dan liveness. Port ini hanya untuk jaringan internal. Detail variabel ada di [konfigurasi](../reference/configuration.md). Belum diimplementasikan.
 
 ## Alert baseline (tune setelah load test)
 

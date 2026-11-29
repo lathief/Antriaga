@@ -25,8 +25,10 @@ curl --fail http://localhost:8080/health/live
 curl -i http://localhost:8080/health/ready
 
 docker compose -f deployments/docker-compose.yml logs --tail=200 \
-  api dispatcher worker scheduler reaper
+  api worker maintenance
 ```
+
+Service Compose adalah `api`, `worker`, dan `maintenance`. Nilai `component` di log tetap `api`, `worker`, `scheduler`, `dispatcher`, dan `reaper`.
 
 Operator dapat memakai SQL read-only (dengan DB account read-only yang dibatasi) untuk memeriksa jumlah status, misalnya:
 
@@ -39,7 +41,7 @@ Hindari query yang mencetak payload dan API secret. Query di atas untuk diagnosi
 
 ## Pemulihan envelope Redis rusak
 
-Gunakan jalur ini untuk pesan yang dipastikan rusak permanen. Untuk versi transport yang valid tetapi belum didukung, pulihkan kompatibilitas consumer lalu jalankan scan PEL biasa. Lihat [kontrak transport](../../SYSTEM_DESIGN.md#82-message-payload).
+Gunakan jalur ini untuk pesan yang dipastikan rusak permanen. Reaper memeriksa ulang pesan rusak dengan backoff per `stream_id` dan menaikkan metrik `antriaga_pel_undecodable`, jadi pesan itu tidak diproses ulang pada setiap scan. Untuk versi transport yang valid tetapi belum didukung, pulihkan kompatibilitas consumer lalu jalankan scan PEL biasa. Lihat [kontrak transport](../../SYSTEM_DESIGN.md#82-message-payload).
 
 1. Catat insiden, stream, group, Stream ID, versi yang terlihat, dan kesalahan decoder dalam catatan operasi yang disimpan. Lakukan diagnosis pada Redis primary dan MySQL tanpa mengekspos payload atau kredensial.
 2. Temukan outbox `published` berdasarkan stream dan `published_stream_id`. Cocokkan identitas event dengan bukti independen, misalnya `event_id` yang masih terbaca dan cocok dengan row outbox. Stream ID saja tidak cukup karena dapat dipakai ulang setelah reset. Jika asalnya tidak dapat dipastikan, hentikan perbaikan dan eskalasikan.

@@ -29,7 +29,7 @@
 
 **Antriaga** adalah mesin pemrosesan pekerjaan latar belakang (background job) yang memungkinkan service mengirim pekerjaan melalui HTTP API tanpa menunggu pekerjaan selesai. Antriaga menyimpan state dan histori pekerjaan secara persisten di **MySQL**, mendistribusikan pekerjaan ke sejumlah worker melalui **Redis Streams**, kemudian mengelola retry, scheduling, dan pemulihan saat terjadi kegagalan.
 
-**Developer workflow:** implementasi dapat dibantu AI coding agent dengan task kecil, aturan `AGENTS.md`, test-first, dan bukti verifikasi (Bagian 36–44). **Dokumentasi pengguna:** `README.md` dan berkas `docs/` untuk instalasi, API, autentikasi, integrasi, troubleshooting, operasi, dan keamanan (Bagian 45–47). **V4 mempertahankan seluruh keputusan arsitektur v3**; repository skills merupakan alat bantu, bukan sumber kebenaran di atas dokumen ini.
+**Developer workflow:** implementasi dapat dibantu AI coding agent dengan task kecil, aturan `AGENTS.md`, test-first, dan bukti verifikasi ([alur kerja pengembangan](docs/ai/development-workflow.md), Bagian 36–44). **Dokumentasi pengguna:** `README.md` dan berkas `docs/` untuk instalasi, API, autentikasi, integrasi, troubleshooting, operasi, dan keamanan (Bagian 45–47). **V4 mempertahankan seluruh keputusan arsitektur v3**; alat bantu AI bukan sumber kebenaran di atas dokumen ini.
 
 **Observability:** seluruh lifecycle job (submit, publish, claim, execute, retry, scheduling, dead-letter, ACK, dan crash recovery) didokumentasikan dengan event log JSON terstruktur; lihat Bagian 16. **Auth:** setiap permintaan client memakai API key yang diterbitkan administrator, di-scope per client; key dapat dirotasi dan dicabut (Bagian 27). **Ketahanan:** worker menerapkan backpressure, recovery menghindari race, dan payload memiliki versi (Bagian 28–30).
 
@@ -90,7 +90,7 @@
 
 Manual dead-job requeue (P1), retention/cleanup worker (P1), operational runbooks (P1), durable `job_events` timeline (P2), priority yang benar-benar ditegakkan, cancel cooperative, pause/resume queue, advanced per-tenant quotas, RBAC manusia, web dashboard, RabbitMQ adapter, SSE/WebSocket, OpenTelemetry tracing, Kubernetes/Helm, dan multi-region architecture. **Per-client API key + basic rate limit adalah MVP**, tidak ditunda ke fitur multi-tenancy lanjutan.
 
-> **Keputusan MVP:** kolom `priority` boleh dipersiapkan di database, tetapi **tidak dijanjikan berpengaruh pada urutan Redis Streams**. Jangan mengklaim priority queue sebelum scheduling prioritas benar-benar diimplementasikan.
+> **Keputusan MVP:** kolom `priority` **tidak dibuat** pada skema MVP dan tidak diekspos di API. Tambahkan lewat migrasi saat scheduling prioritas benar-benar diimplementasikan. Jangan mengklaim priority queue sebelum itu.
 
 ### 2.3 Non-functional requirement dan target awal
 
@@ -133,7 +133,7 @@ Angka di atas adalah **konfigurasi awal untuk diuji**, bukan hasil benchmark. Tu
 | SQL migrations | `golang-migrate/migrate` | Migrasi eksplisit; hindari `AutoMigrate()` di production |
 | Broker client | `github.com/redis/go-redis/v9` | Redis Streams |
 | Database | MySQL 8.4 | InnoDB, transactions, `SKIP LOCKED` |
-| Redis | Redis 7+ | AOF persistence; consumer groups, PEL, guarded `XPENDING`/`XCLAIM` recovery; `XAUTOCLAIM` optional |
+| Redis | Redis 7+ | AOF persistence; consumer groups, PEL, guarded `XPENDING`/`XCLAIM` recovery (`XAUTOCLAIM` tidak dipakai, lihat §29.1) |
 | IDs | UUIDv7 library dengan dukungan yang sesuai | Sorting mendekati urutan waktu; tidak menjadi security boundary |
 | Validation | `go-playground/validator/v10` atau validasi eksplisit | DTO validation di inbound adapter |
 | Logging | `log/slog` | JSON lifecycle events, correlation keys, safe redaction; see §16 |
@@ -211,7 +211,7 @@ flowchart TB
     PM --> PAYMENT[Mock Payment Gateway]
 ```
 
-**Scaling boundary:** binary/API instances, worker instances, scheduler, dispatcher, dan reaper dapat dijalankan terpisah. Pada MVP satu binary `maintenance` boleh menjalankan scheduler + dispatcher + reaper sebagai proses terpisah secara logis, tetapi deployment production sebaiknya menyediakan scaling/HA secara jelas.
+**Scaling boundary:** binary/API instances, worker instances, scheduler, dispatcher, dan reaper dapat dijalankan terpisah. Pada MVP scheduler, dispatcher, dan reaper berjalan dalam satu proses `maintenance` sebagai tiga loop terpisah, masing-masing dengan paket, lease, dan nilai `component` log sendiri. API dan worker tetap proses terpisah agar diskalakan sendiri. Beberapa instance `maintenance` aman berjalan bersamaan karena claim memakai `SKIP LOCKED`, token lease, dan recheck DB, dan memisahkannya menjadi proses sendiri nanti tidak mengubah kontrak.
 
 ### 4.3 Clean Architecture dependency rule
 
@@ -243,9 +243,7 @@ antriaga/
 ├── cmd/
 │   ├── api/main.go
 │   ├── worker/main.go
-│   ├── scheduler/main.go
-│   ├── dispatcher/main.go
-│   ├── reaper/main.go
+│   ├── maintenance/main.go     # scheduler + dispatcher + reaper
 │   └── admin/main.go
 ├── internal/
 │   ├── domain/
@@ -364,13 +362,13 @@ antriaga/
 │   ├── examples/              # go-client.md
 │   ├── operations/            # deployment, monitoring, troubleshooting, security
 │   ├── faq.md
-│   ├── runbooks/              # Incident response (P1)
+│   ├── runbooks/              # Incident response (P1, dibuat saat runbook pertama ditulis)
 │   └── ai/                    # AI-assisted implementation artifacts (v4)
+│       ├── development-workflow.md
 │       ├── task-template.md
 │       ├── worklog.md
 │       └── decisions.md
 ├── design/                     # ADRs, diagrams, failure scenarios
-├── .agents/skills/             # Optional; selective, reviewed skills only
 ├── AGENTS.md                   # Root agent instructions / architectural guardrails
 ├── migrations/
 │   ├── 000001_create_clients.up.sql
@@ -522,7 +520,6 @@ erDiagram
         smallint payload_version
         json result
         varchar_24 status
-        smallint priority
         int attempts
         int max_attempts
         bigint enqueue_seq
@@ -567,7 +564,6 @@ CREATE TABLE jobs (
     payload_version SMALLINT UNSIGNED NOT NULL DEFAULT 1,
     result JSON NULL,
     status VARCHAR(24) NOT NULL,
-    priority SMALLINT NOT NULL DEFAULT 5,
     attempts INT NOT NULL DEFAULT 0,
     max_attempts INT NOT NULL DEFAULT 5,
     enqueue_seq BIGINT NOT NULL DEFAULT 1,
@@ -698,7 +694,7 @@ Pesan v1 terdiri dari field Redis Stream `event_id`, `job_id`, `queue`, `enqueue
 
 Worker selalu membaca payload, **payload_version bisnis**, **client_id owner**, status, attempts, dan lease dari MySQL. `event_id` dipakai untuk tracing dan rekonsiliasi. Redis Stream ID digunakan untuk `XACK`.
 
-Worker dan reaper memakai decoder transport yang sama. Jika field wajib hilang, nilainya invalid, atau `schema_version` belum didukung, catat error teredaksi dan terukur dengan stream/message ID. Jangan klaim job, jalankan handler, ubah MySQL, atau ACK pesan berdasarkan envelope yang belum tervalidasi. Biarkan pesan di PEL dan lanjutkan scan kandidat lain dengan cursor. Operator dapat memperbaiki versi consumer agar pesan yang valid dibaca pada scan PEL berikutnya. Untuk envelope yang dipastikan rusak permanen, ikuti [runbook pemulihan](docs/operations/troubleshooting.md#pemulihan-envelope-redis-rusak). Error decode saja tidak mengizinkan rekonsiliasi otomatis.
+Worker dan reaper memakai decoder transport yang sama. Jika field wajib hilang, nilainya invalid, atau `schema_version` belum didukung, catat error teredaksi dan terukur dengan stream/message ID. Jangan klaim job, jalankan handler, ubah MySQL, atau ACK pesan berdasarkan envelope yang belum tervalidasi. Biarkan pesan di PEL dan lanjutkan scan kandidat lain dengan cursor. Operator dapat memperbaiki versi consumer agar pesan yang valid dibaca pada scan PEL berikutnya. Untuk envelope yang dipastikan rusak permanen, ikuti [runbook pemulihan](docs/operations/troubleshooting.md#pemulihan-envelope-redis-rusak). Error decode saja tidak mengizinkan rekonsiliasi otomatis. Pesan rusak yang tetap di PEL tidak boleh diperiksa ulang pada setiap scan 15 detik: reaper memakai backoff antar pemeriksaan ulang per `stream_id`, mencatat log teredaksi, dan menaikkan metrik `antriaga_pel_undecodable{queue}` yang menjadi bahan alert.
 
 ### 8.3 Operasi Redis
 
@@ -921,7 +917,7 @@ Retry hanya dibuat jika `attempts < max_attempts`; `Retry-After` untuk HTTP 429 
 
 ### 9.5 Crash recovery / reaper — aman terhadap race
 
-**Baseline v3 (Redis 7+):** reaper melakukan enumerasi kandidat dengan `XPENDING` (read-only), membaca job dari MySQL untuk mengecek status/generation/lease, lalu hanya menjalankan `XCLAIM` untuk pesan yang eligible dan sudah melewati `min-idle`. **Setelah XCLAIM, reaper memeriksa lagi state dalam transaksi MySQL**, karena lease dan status bisa berubah bersamaan. `XAUTOCLAIM` tetap boleh menjadi optimasi **setelah** implementasi race-safe tervalidasi; command tersebut memindahkan PEL ownership sebelum DB dapat diperiksa.
+**Baseline v3 (Redis 7+):** reaper melakukan enumerasi kandidat dengan `XPENDING` (read-only), membaca job dari MySQL untuk mengecek status/generation/lease, lalu hanya menjalankan `XCLAIM` untuk pesan yang eligible dan sudah melewati `min-idle`. **Setelah XCLAIM, reaper memeriksa lagi state dalam transaksi MySQL**, karena lease dan status bisa berubah bersamaan. `XAUTOCLAIM` tidak dipakai pada MVP karena memindahkan PEL ownership sebelum DB dapat diperiksa (§29.1).
 
 ```mermaid
 flowchart TD
@@ -943,7 +939,6 @@ flowchart TD
 - `XPENDING` idle bukan bukti worker crash. Worker sehat yang memakai long-running handler harus memperpanjang DB lease dengan heartbeat.
 - `XCLAIM` tidak memberikan transaksi atomik dengan MySQL. Jika ternyata lease aktif pada DB recheck, **jangan requeue atau ACK**; worker original masih dapat menyelesaikan pekerjaan dan `XACK` ke group meskipun ownership PEL berubah.
 - Setelah lock baris job, ukur ulang waktu MySQL sesuai §9.2. Recovery hanya menutup attempt `processing` yang token dan generation-nya masih cocok ketika `lease_expires_at <= db_now`. Jika attempts tersisa, commit penutupan attempt bersama generation dan outbox baru. Jika attempts habis, commit `dead` tanpa outbox baru.
-- `XAUTOCLAIM` dapat digunakan untuk scan cepat tetapi tidak boleh dikombinasikan dengan asumsi bahwa ownership lama masih terjaga hingga setelah validasi DB.
 - Tambahkan **DB sweeper/reconciler** untuk kasus PEL/stream tidak ada, Redis restart kehilangan write, atau queued job terjebak. Jangan mengambil alih `processing` yang lease-nya masih aktif.
 - Timeout/fencing DB mencegah dua worker menyelesaikan state yang sama tetapi **tidak** menjamin side effect external tidak ganda; gunakan downstream idempotency key yang stabil.
 
@@ -1577,7 +1572,7 @@ Test file memerlukan imports standar (`net/http`, `net/http/httptest`, `testing`
 - Uji event outbox baru dari immediate job, release scheduler, dan recovery. Masing-masing harus langsung bisa diklaim dispatcher setelah commit tanpa menunggu grace period.
 - Test outbox crash: publish sukses tetapi mark `published` sengaja gagal.
 - Uji dispatcher A tertahan hingga expiry, lalu dispatcher B mengklaim row dengan token baru. Finalisasi sukses dan gagal dari A ditolak termasuk jika owner sama. Uji juga token masih cocok tetapi lease sudah lewat atau tepat pada expiry. Jika XADD A sudah diterima dan B mempublish ulang, verifikasi hanya satu claim worker untuk generation itu.
-- Test Redis `XGROUP`, `XREADGROUP`, `XACK`, `XPENDING`, guarded `XCLAIM`, dan optional `XAUTOCLAIM` optimization.
+- Test Redis `XGROUP`, `XREADGROUP`, `XACK`, `XPENDING`, dan guarded `XCLAIM`.
 - Test worker claim saat dua consumers menerima duplicate generation.
 - Uji round-trip dari dispatcher nyata ke decoder worker melalui Redis Streams. Verifikasi lima field wajib, versi `1`, serta penolakan field hilang atau versi lain tanpa claim atau ACK. Gunakan contoh `XADD` §8 sebagai fixture kontrak.
 - Test recovery ketika worker crash sebelum XACK.
@@ -1922,14 +1917,14 @@ Test cases tambahan yang **wajib**:
 Untuk development, semua service mencetak JSONL ke stdout. Perintah contoh (memerlukan `jq` di host; jalankan dari root repository):
 
 ```bash
-# Seluruh event untuk satu job, lintas API/dispatcher/worker/scheduler/reaper.
+# Seluruh event untuk satu job. Service Compose: api, worker, maintenance. Nilai `component` di log: api, worker, scheduler, dispatcher, reaper.
 docker compose -f deployments/docker-compose.yml logs --no-log-prefix \
-  api dispatcher worker scheduler reaper \
+  api worker maintenance \
   | jq -c 'select(.job_id == "job-abc") | {time, component, event, attempt_number, error_code, retry_delay_ms, next_run_at}'
 
 # Cari masalah yang perlu diagnosis pada seluruh runtime components.
 docker compose -f deployments/docker-compose.yml logs --no-log-prefix \
-  api dispatcher worker scheduler reaper \
+  api worker maintenance \
   | jq -c 'select(.level == "WARN" or .level == "ERROR") | {time, component, event, job_id, error_code}'
 ```
 
@@ -2002,9 +1997,9 @@ Alert awal (perlu tuning setelah load test):
 ```text
 api          -> Fiber REST API + Swagger + health
 worker       -> Consume Redis Streams, execute jobs
-scheduler    -> Release scheduled/retrying jobs
-dispatcher   -> Publish pending DB outbox to Redis
-reaper       -> XPENDING/guarded XCLAIM + recover expired leases + reconcile stuck jobs
+maintenance  -> Satu proses, tiga loop: scheduler (release scheduled/retrying jobs),
+                dispatcher (publish pending DB outbox to Redis), reaper (XPENDING/guarded XCLAIM,
+                recover expired leases, reconcile stuck jobs)
 admin (CLI)  -> Create/disable clients, issue/rotate/revoke API keys (no public admin HTTP)
 mysql        -> Durable source of truth
 redis        -> Message transport / consumer groups
@@ -2083,7 +2078,7 @@ AUTH_MAX_API_KEY_LENGTH=256
 
 ### 18.3 Docker Compose blueprint
 
-File `deployments/docker-compose.yml` disarankan memiliki service `api`, `worker`, `scheduler`, `dispatcher`, `reaper`, `mysql`, `migrate`, `redis`, `minio`, tiga mocks, dan opsional `prometheus`, `grafana`. Tiap aplikasi Antriaga menggunakan image yang sama dengan entrypoint/binary berbeda. Contoh bagian utama:
+File `deployments/docker-compose.yml` disarankan memiliki service `api`, `worker`, `maintenance`, `mysql`, `migrate`, `redis`, `minio`, tiga mocks, dan opsional `prometheus`, `grafana` (profil Compose `obs`, terpisah dari profil bawaan `core`). Tiap aplikasi Antriaga menggunakan image yang sama dengan entrypoint/binary berbeda. Contoh bagian utama:
 
 ```yaml
 services:
@@ -2144,45 +2139,24 @@ services:
       migrate: {condition: service_completed_successfully}
       redis: {condition: service_healthy}
 
-  scheduler:
+  maintenance:
     build:
       context: ..
       dockerfile: deployments/Dockerfile
-    command: ["/app/scheduler"]
+    command: ["/app/maintenance"]
     env_file: ["../.env"]
     depends_on:
       migrate: {condition: service_completed_successfully}
-
-  dispatcher:
-    build:
-      context: ..
-      dockerfile: deployments/Dockerfile
-    command: ["/app/dispatcher"]
-    env_file: ["../.env"]
-    depends_on:
-      migrate: {condition: service_completed_successfully}
-      redis: {condition: service_healthy}
-
-  reaper:
-    build:
-      context: ..
-      dockerfile: deployments/Dockerfile
-    command: ["/app/reaper"]
-    env_file: ["../.env"]
-    depends_on:
-      migrate: {condition: service_completed_successfully}
-      redis: {condition: service_healthy}
-
 volumes:
   mysql_data:
   redis_data:
 ```
 
-Service satu kali `migrate` berjalan setelah MySQL sehat. Stage `migrator` harus menyertakan CLI migrasi terpin dan SQL versi checkout. Entrypoint membaca `MYSQL_MIGRATION_URL` dari environment dan meneruskan operasi `up` ke CLI tanpa mencetak kredensial. Migrasi tanpa perubahan keluar `0`; error keluar nonnol dan menahan service aplikasi. API dan scheduler bergantung pada MySQL yang sudah bermigrasi. Worker, dispatcher, dan reaper juga menunggu Redis sehat. Dari root proyek, jalankan `make up` untuk boot normal atau `docker compose -f deployments/docker-compose.yml up --build --scale worker=3` untuk demo skala. Blueprint ini masih perlu service `minio`, mocks, dan metrics sesuai milestone.
+Service satu kali `migrate` berjalan setelah MySQL sehat. Stage `migrator` harus menyertakan CLI migrasi terpin dan SQL versi checkout. Entrypoint membaca `MYSQL_MIGRATION_URL` dari environment dan meneruskan operasi `up` ke CLI tanpa mencetak kredensial. Migrasi tanpa perubahan keluar `0`; error keluar nonnol dan menahan service aplikasi. API dan maintenance bergantung pada MySQL yang sudah bermigrasi dan tidak menunggu Redis. Loop dispatcher dan reaper di maintenance mencoba lagi dengan backoff dan melaporkan degraded sampai Redis siap. Worker menunggu Redis sehat. Dari root proyek, jalankan `make up` untuk boot normal atau `docker compose -f deployments/docker-compose.yml up --build --scale worker=3` untuk demo skala. Blueprint ini masih perlu service `minio`, mocks, dan metrics sesuai milestone.
 
 ### 18.4 Dockerfile multi-stage
 
-Gunakan satu multi-stage Dockerfile yang meng-compile semua binary (`api`, `worker`, `scheduler`, `dispatcher`, `reaper`, `admin`) untuk target OS/arch, lalu copy ke runtime image minimal. Jalankan sebagai non-root, set CA certificates, dan gunakan image/toolchain versi pin. Sediakan stage `migrator` khusus. Pertahankan runtime aplikasi sebagai target akhir default, dan pilih stage `migrator` hanya untuk service `migrate`.
+Gunakan satu multi-stage Dockerfile yang meng-compile semua binary (`api`, `worker`, `maintenance`, `admin`) untuk target OS/arch, lalu copy ke runtime image minimal. Jalankan sebagai non-root, set CA certificates, dan gunakan image/toolchain versi pin. Sediakan stage `migrator` khusus. Pertahankan runtime aplikasi sebagai target akhir default, dan pilih stage `migrator` hanya untuk service `migrate`. Pin tag dan catat digest image dasar (golang, runtime minimal, MySQL, Redis), dan build dengan `-trimpath` agar reproduksibel.
 
 ### 18.5 Shutdown
 
@@ -2225,9 +2199,7 @@ lint:
 build:
 	go build -o bin/api ./cmd/api
 	go build -o bin/worker ./cmd/worker
-	go build -o bin/scheduler ./cmd/scheduler
-	go build -o bin/dispatcher ./cmd/dispatcher
-	go build -o bin/reaper ./cmd/reaper
+	go build -o bin/maintenance ./cmd/maintenance
 	go build -o bin/antriaga-admin ./cmd/admin
 
 up:
@@ -2252,7 +2224,7 @@ migrate-down:
 
 1. Copy `.env.example` ke `.env`, ubah password development.
 2. Jalankan `make up`. Compose menunggu MySQL sehat, menjalankan `migrate`, dan memulai service aplikasi setelah migrasi sukses.
-3. API dan scheduler dapat siap tanpa Redis. Consumer menyiapkan group secara idempoten setelah Redis tersedia.
+3. API dan maintenance dapat siap tanpa Redis. Consumer menyiapkan group secara idempoten setelah Redis tersedia.
 4. Cek status service `migrate`, `/health/ready`, dan `/swagger/index.html` jika diaktifkan. Jika migrasi gagal, periksa `docker compose -f deployments/docker-compose.yml logs migrate` dan perbaiki sebelum mengulang startup.
 5. Submit sample job, periksa status, attempts, Redis PEL, dan outbox, lalu jalankan failure-injection test pada mock.
 
@@ -2269,7 +2241,7 @@ flowchart LR
     L --> U[Unit tests + race]
     U --> I[Integration tests: MySQL + Redis]
     I --> S[Swagger generation consistency check]
-    S --> B[Build 5 binaries + container]
+    S --> B[Build binaries + container]
     B --> G[Security + dependency scan]
 ```
 
@@ -2326,7 +2298,7 @@ Rekomendasi job CI:
 
 - Scheduler polling `SKIP LOCKED`.
 - Exponential backoff + jitter.
-- Heartbeat, lease expiry, reaper memakai **`XPENDING` → DB lease check → guarded `XCLAIM` → DB recheck**; `XAUTOCLAIM` hanya optimasi opsional.
+- Heartbeat, lease expiry, reaper memakai **`XPENDING` → DB lease check → guarded `XCLAIM` → DB recheck**.
 - DB queued-job/outbox reconciler.
 - Duplicate publish/redelivery tests.
 - Worker graceful shutdown.
@@ -2573,7 +2545,6 @@ CREATE TABLE api_keys (
     scopes JSON NOT NULL,
     status VARCHAR(16) NOT NULL DEFAULT 'active',
     expires_at DATETIME(3) NULL,
-    last_used_at DATETIME(3) NULL,
     revoked_at DATETIME(3) NULL,
     created_at DATETIME(3) NOT NULL,
     updated_at DATETIME(3) NOT NULL,
@@ -2690,7 +2661,6 @@ sequenceDiagram
 5. Inject principal ke request-scoped context adapter: `ClientID`, `APIKeyID`, scopes; application menerima principal sebagai command/query input value **bukan** `fiber.Ctx`.
 6. Enforce scopes **dan** batas kepemilikan data: `WHERE jobs.id=? AND jobs.client_id=?` untuk Get/Attempts/Events/Requeue; `List` selalu di-filter `client_id` server-side. ID job client lain dibalas `404`, bukan membocorkan eksistensi job.
 7. Submit job menyimpan `jobs.client_id` dari principal (server-side), bukan dari payload. `Idempotency-Key` dedup hanya di dalam client yang sama.
-8. `last_used_at` di-update secara throttled/asynchronous (misalnya paling sering 5 menit per key) agar setiap request tidak menambah DB write; jangan jadikan log aktivitas sebagai sumber audit otorisasi utama.
 
 | Endpoint/action | Minimum scope | Pembatasan |
 |---|---|---|
@@ -2843,7 +2813,7 @@ flowchart TD
 - MySQL menolak heartbeat dan hasil worker setelah expiry meski reaper belum mengganti status atau token. Efek eksternal yang telah dimulai masih mungkin selesai. Gunakan **stable downstream idempotency key**.
 - DB sweeper dijalankan **terpisah** dari Redis PEL scan agar recover tetap berlangsung ketika stream/PEL hilang. Sweeper juga harus memakai `SELECT ... FOR UPDATE`/CAS yang sama.
 
-Alternatif performa setelah E2E stabil: `XAUTOCLAIM` scanning dapat dipakai bila state machine secara eksplisit menangani ownership pindah sebelum DB check; jangan menyatakan kedua pendekatan identik tanpa menguji race. **Selalu** gunakan `min-idle`, timestamp UTC, dan conditional update.
+**Selalu** gunakan `min-idle`, timestamp UTC, dan conditional update.
 
 ### 29.3 Test race injection
 
@@ -2916,37 +2886,11 @@ type HandlerKey struct {
 
 ## 31. Dead Job Management dan Manual Requeue (P1)
 
-MVP tetap menyimpan `dead` + riwayat `job_attempts`; versi P1 menambahkan operasi remediation yang aman. Istilah *dead-letter* di Antriaga merujuk pada **terminal state durable di MySQL** (dan opsional dead-letter stream fase lanjutan), bukan klaim bahwa Redis otomatis memindahkan dead jobs ke queue terpisah.
+MVP menyimpan state `dead` dan riwayat `job_attempts`. Istilah *dead-letter* di Antriaga berarti **terminal state durable di MySQL**, bukan stream Redis terpisah.
 
-### 31.1 API dan safeguards
+Requeue manual (P1) memakai `POST /api/v1/jobs/:id/requeue` dengan scope `jobs:requeue`, owner-check (lintas client `404`), `reason` wajib yang disanitasi, rate limit, dan audit. Rekomendasi: buat **job baru dengan `source_job_id`** sehingga histori job asli immutable dan `attempt_number` tidak bentrok. Ini memerlukan migrasi P1 (`jobs.source_job_id` atau tabel `job_requeues`) yang belum ada di migrasi MVP. Idempotensi lewat `Requeue-Request-ID` agar klik ganda tidak membuat dua job. Periksa side effect eksternal yang mungkin sudah terjadi (terutama payment) sebelum operator melanjutkan. Jangan mencampur model job baru dengan reaktivasi ID lama tanpa ADR.
 
-| API | Scope | Semantik |
-|---|---|---|
-| `GET /api/v1/jobs?status=dead` | `jobs:read` | Daftar dead jobs **client tersebut** |
-| `GET /api/v1/jobs/:id/attempts` | `jobs:read` | Riwayat error_code dan attempt, redacted |
-| `GET /api/v1/jobs/:id/events` (P2) | `jobs:read` | Timeline durable, jika fitur aktif |
-| `POST /api/v1/jobs/:id/requeue` | `jobs:requeue` | Command eksplisit, audit wajib, hanya owner |
-
-Payload operator (contoh kontrak fase P1):
-
-```json
-{
-  "reason": "downstream recovered; approved by oncall",
-  "reset_attempts": true
-}
-```
-
-`reason` wajib, dibatasi panjang, disanitasi, dan tidak berisi credential. `reset_attempts` hanya diizinkan dengan scope/role khusus atau kebijakan server; untuk meminimalkan kompleksitas, **rekomendasi** buat **job baru dengan `source_job_id`** untuk manual requeue, karena histori job asli tetap immutable dan attempt_number tidak bentrok. Jika memilih reaktivasi ID lama, wajib reset attempts dengan audit trail dan mekanisme fencing yang benar; **jangan** mencampurkan kedua model tanpa ADR.
-
-Implementasi pilihan **job baru** memerlukan migration P1 untuk `jobs.source_job_id CHAR(36) NULL` dengan FK/index yang sesuai, atau link table `job_requeues(source_job_id,new_job_id,operation_id,reason,actor_id,created_at)`; desain ini belum menjadi bagian dari migration MVP. Idempotency manual requeue perlu `Requeue-Request-ID` atau dedicated operation idempotency agar double-click tidak membuat dua job requeue. Periksa side effect eksternal yang mungkin terjadi sebelum gagal, terutama payment, sebelum mengizinkan operator melanjutkan. Rate-limit requeue dan minta alasan operator. `404` tetap digunakan untuk cross-client access.
-
-### 31.2 Unit/integration tests
-
-- `dead` akibat invalid payload tidak otomatis di-requeue oleh system scheduler.
-- Requeue berhasil → job baru berlink `source_job_id`, outbox atomik, audit event durable.
-- Dua command requeue identik → hanya satu job baru.
-- Manual requeue tidak melewati `allowed_job_types`, scope, dan owner check.
-- Side effect idempotency tetap sama atau berbeda **sesuai kontrak bisnis**; untuk payment, jangan menghasilkan second capture karena membuat job ID baru.
+Tes minimum: job `dead` tidak di-requeue otomatis. Requeue membuat satu job baru tertaut ke asal beserta outbox atomik. Dua command identik menghasilkan satu job. Scope, owner, dan `allowed_job_types` tetap diperiksa. Job ID baru tidak boleh menghasilkan capture kedua (idempotensi downstream per client dan payment ID).
 
 ---
 
@@ -2965,13 +2909,7 @@ Retensi adalah **kebijakan operasional terukur**, bukan sekadar menjalankan `DEL
 | Redis Stream | Trim hanya eligible acked/settled messages | Baseline Redis 7 memiliki batasan API trim |
 | MinIO report output | Ikuti retensi job dan kebijakan object orphan | Pertahankan hasil yang masih direferensikan. Bersihkan percobaan yang kalah hanya setelah attempt berhenti dan hasil commit terverifikasi |
 
-**MySQL cleanup worker (`cmd/maintenance` atau cron terkontrol):**
-
-1. Cari terminal jobs yang melewati cutoff dalam batch kecil (misalnya 100–500) dengan index; hanya `completed/dead/cancelled` dan bukan legal/operational hold.
-2. Pilih retention class, archive ke storage yang sesuai bila diwajibkan, catat proof/metrics.
-3. Dalam transaction pendek, hapus dependents (`job_events` jika ada, `job_attempts`, `outbox_events`) lalu parent `jobs` dengan FK tetap konsisten. Tunda purge parent dan data outbox jika state tersebut masih dibutuhkan untuk membuktikan settlement entry Redis. Pada jalur baseline, selesaikan trim yang aman dan verifikasi referensi stream sudah hilang sebelum menghapus bukti durable terkait.
-4. Throttle per batch untuk menekan lock, replication lag, dan I/O; catat rows deleted, oldest age, failures.
-5. Untuk data MySQL yang besar, evaluasi partitioning/archiving secara terpisah dengan pengujian FK dan query pattern.
+**Cleanup MySQL (loop di proses `maintenance`, atau cron terkontrol):** proses batch kecil (100–500) job terminal yang melewati cutoff, bukan yang sedang ditahan. Hapus `job_attempts` dan `outbox_events` sebelum `jobs` induk dalam transaksi pendek. Tunda purge job dan outbox selama masih dibutuhkan untuk membuktikan settlement entry Redis. Throttle per batch dan catat jumlah baris yang dihapus. Partitioning dan archiving dievaluasi terpisah.
 
 **Redis 7 baseline:** trim hanya prefix berurutan yang terbukti aman, dengan scan batch terbatas. Ambil `last-delivered-id` dari `XINFO GROUPS` dan ID pending tertua dari `XPENDING` untuk setiap consumer group yang diharapkan. Kandidat harus berada pada atau sebelum posisi delivery semua group, sebelum ID pending tertua jika ada, melewati batas umur, dan sudah settled menurut MySQL sesuai §8.4. PEL kosong tetap memerlukan pemeriksaan posisi delivery. Pertahankan entry dengan envelope atau state durable yang belum bisa dibuktikan.
 
@@ -2981,11 +2919,13 @@ Pilih threshold `MINID` sehingga hanya ID yang lebih kecil dari batas aman terha
 
 ---
 
+---
+
 ## 33. Operational Runbooks, Incident Response, dan SLO (P1)
 
-Sediakan `docs/runbooks/*.md` berisi **symptom → pemeriksaan → tindakan aman → validasi pemulihan → eskalasi**. Jangan menjalankan `XACK`, `XDEL`, `DELETE`, atau perubahan status manual tanpa memastikan invariant MySQL dan mencatat incident/operator action. Perintah berikut read-only untuk diagnosis awal.
+Runbook ditulis di `docs/runbooks/` setelah ada insiden nyata dari demo. Folder dibuat saat runbook pertama ditulis, bukan sebelumnya. Format: gejala → pemeriksaan → tindakan aman → validasi pemulihan → eskalasi. Jangan menjalankan `XACK`, `XDEL`, `DELETE`, atau mengubah status manual tanpa memastikan invarian MySQL dan mencatat tindakan operator. Diagnosis read-only awal (query MySQL dan perintah Redis) ada di [pemecahan masalah](docs/operations/troubleshooting.md).
 
-### 33.1 Kumpulan runbook
+### 33.1 Insiden yang dicakup
 
 | Insiden | Sinyal | Diagnosa aman | Tindakan awal |
 |---|---|---|---|
@@ -2998,99 +2938,15 @@ Sediakan `docs/runbooks/*.md` berisi **symptom → pemeriksaan → tindakan aman
 | Disk tinggi | MySQL/Redis/log volume naik | retention dashboard, PEL, table sizes | Jalankan cleanup aman/archival, jangan trim pending data |
 | API key diduga bocor | auth errors aneh/usage spike | `api_key_id`, client, IP/rate (sesuai privasi) | Revoke key, issue new key, evaluasi jobs yang diterima, audit |
 
-### 33.2 Query read-only untuk incident
-
-```sql
-SELECT client_id, queue, status, COUNT(*) AS total
-FROM jobs
-GROUP BY client_id, queue, status
-ORDER BY total DESC
-LIMIT 50;
-
-SELECT id, job_id, enqueue_seq, status, publish_attempts, available_at
-FROM outbox_events
-WHERE status IN ('pending', 'publishing')
-ORDER BY available_at ASC
-LIMIT 50;
-
-SELECT id, client_id, type, attempts, max_attempts,
-       lease_owner, lease_expires_at, last_error_code
-FROM jobs
-WHERE status = 'processing' AND lease_expires_at <= UTC_TIMESTAMP(3)
-ORDER BY lease_expires_at
-LIMIT 50;
-```
-
-```bash
-# Read-only diagnosis pada lingkungan lokal; jangan masukkan password ke command history.
-redis-cli XPENDING antriaga:queue:email antriaga-workers
-redis-cli XINFO GROUPS antriaga:queue:email
-```
-
 **Contoh SLO awal** (dibuat sebagai target sebelum diukur, bukan klaim telah tercapai): 99.9% job yang *diterima* mencapai terminal state dalam jendela sesuai tipe job bila downstream sehat; P95 queue waiting age di bawah target per queue; zero accepted-job loss setelah restart yang diuji. Pisahkan SLO internal Antriaga dari availability external mock/provider. Definisikan error budget & alert window berdasarkan beban nyata.
-
-Runbook mencatat owner, revisi, link dashboard, dan langkah verifikasi bahwa `outbox_pending`, queue oldest wait, serta lease expired telah turun setelah perbaikan.
 
 ---
 
 ## 34. Durable Job Event Timeline (P2 / setelah MVP)
 
-Structured `slog` menjelaskan runtime, tetapi **tidak transaksional** dan retensinya tergantung log collector. Untuk timeline yang dapat di-query secara konsisten, tambahkan `job_events` sebagai **audit histori perubahan state**. Persist event bersamaan dengan transaksi state di MySQL; jangan menghasilkan durable event `completed` hanya dari output log sebelum commit.
+`slog` tidak transaksional dan retensinya bergantung pada log collector. Timeline yang dapat di-query secara konsisten memerlukan tabel `job_events` yang ditulis **dalam transaksi yang sama** dengan perubahan state (claim, finalisasi, release, recovery), tidak pernah dari log sebelum commit. Kolom minimum: `job_id`, `client_id`, `event_type`, `attempt_number`, `from_status`, `to_status`, `actor_type`, `occurred_at`, dan `metadata` JSON allowlisted tanpa payload, secret, atau PII. Endpoint `GET /api/v1/jobs/:id/events` memakai scope `jobs:read`, owner-check (`404` lintas client), dan paginasi. Skema SQL dan contoh respons ditulis saat fitur dikerjakan, bukan sekarang.
 
-### 34.1 Schema event
-
-```sql
--- Migration terpisah fase P2, misalnya 000006_create_job_events.up.sql
-CREATE TABLE job_events (
-    id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
-    job_id CHAR(36) NOT NULL,
-    client_id CHAR(36) NOT NULL,
-    event_type VARCHAR(80) NOT NULL,
-    attempt_number INT NULL,
-    from_status VARCHAR(24) NULL,
-    to_status VARCHAR(24) NULL,
-    actor_type VARCHAR(24) NOT NULL,
-    actor_id VARCHAR(128) NULL,
-    request_id VARCHAR(100) NULL,
-    metadata JSON NULL,
-    occurred_at DATETIME(3) NOT NULL,
-    KEY idx_job_events_job_time (job_id, occurred_at, id),
-    KEY idx_job_events_client_time (client_id, occurred_at),
-    CONSTRAINT fk_job_events_job FOREIGN KEY (job_id) REFERENCES jobs(id),
-    CONSTRAINT fk_job_events_client FOREIGN KEY (client_id) REFERENCES clients(id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-```
-
-`metadata` adalah allowlisted ringkasan (`error_code`, `retry_delay_ms`, `stream_id` bila perlu) **tanpa** payload mentah/secret/PII. `event_type` meniru katalog log saat relevan, tetapi event durable adalah *committed transition* bukan setiap debug/heartbeat. `actor_type` misalnya `api`, `worker`, `scheduler`, `reaper`, `operator`. `actor_id` bukan token API key. Gunakan `api_key_id` khusus bila perlu audit tindakan client, dengan kebijakan privasi/retensi yang jelas.
-
-### 34.2 Endpoint dan contoh hasil
-
-```http
-GET /api/v1/jobs/{id}/events?page=1&limit=20
-X-API-Key: <REDACTED>
-```
-
-```json
-{
-  "data": [
-    {"event":"job.accepted","occurred_at":"2026-11-18T05:00:00Z","to_status":"queued"},
-    {"event":"job.claimed","occurred_at":"2026-11-18T05:00:01Z","to_status":"processing","attempt_number":1},
-    {"event":"job.retry_scheduled","occurred_at":"2026-11-18T05:00:02Z","to_status":"retrying","attempt_number":1,"metadata":{"error_code":"UPSTREAM_UNAVAILABLE","retry_delay_ms":5000}},
-    {"event":"job.completed","occurred_at":"2026-11-18T05:00:08Z","to_status":"completed","attempt_number":2}
-  ],
-  "meta":{"page":1,"limit":20,"total":4}
-}
-```
-
-Query **wajib** melakukan owner check `jobs.client_id = principal.ClientID` sebelum mengambil event. `GET /events` memakai scope `jobs:read`. Event bisa dicari dengan `job_id` dan time, tetapi jangan expose dashboard lintas client tanpa auth khusus. Simpan event `job.requeued` bila operator membuat job baru dan tautkan `source_job_id` di metadata/reference yang aman.
-
-### 34.3 Implementasi, storage, dan acceptance
-
-- Pada transaksi `ClaimJob`, `FinishJob`, `DispatchDueJobs`, `RecoverStaleJobs`, tulis 1 row event setelah update state, **sebelum TX commit**.
-- Jangan membuat event durable untuk Redis `XACK` success jika tidak ada DB state transition; cukup `slog`/metrics kecuali membutuhkan operational audit khusus.
-- Paging, retention dan index wajib agar satu job dengan ribuan attempts/events tetap dapat di-query aman.
-- E2E: DB commit rollback → **tidak** ada event sukses; duplicate Redis delivery → hanya satu event committed claim; cross-client events → `404`.
-- Dokumen Swagger menambah DTO `JobEventResponse` **ketika fitur diimplementasikan**, bukan mengiklankan endpoint P2 sebagai MVP.
+Tes: rollback tidak meninggalkan event sukses, duplicate Redis delivery menghasilkan satu event claim, dan akses lintas client `404`. Jangan membuat event durable untuk `XACK` sukses tanpa transisi state.
 
 ---
 
@@ -3100,433 +2956,14 @@ Query **wajib** melakukan owner check `jobs.client_id = principal.ClientID` sebe
 
 **Prioritas implementasi:** autentikasi client & isolation, correctness/recovery races, bounded concurrency, payload compatibility, dan observability adalah P0. Dead-job management, safe cleanup/retention, runbooks adalah P1; queryable durable event timeline adalah P2. Fitur seperti priority queue, dashboard, atau adapter broker lain ditunda.
 
-> **Catatan status:** Dokumen ini adalah *system design + implementation blueprint*, bukan klaim bahwa source code, test suite, Docker image, atau Swagger spec telah dibuat/dijalankan. Snippet kode dan Compose ditujukan sebagai panduan implementasi yang harus disatukan, diuji, dan disesuaikan saat coding. **Bagian 36–44 mengatur AI-assisted implementation serta skills eksternal (v4).**
+> **Catatan status:** Dokumen ini adalah *system design + implementation blueprint*, bukan klaim bahwa source code, test suite, Docker image, atau Swagger spec telah dibuat/dijalankan. Snippet kode dan Compose ditujukan sebagai panduan implementasi yang harus disatukan, diuji, dan disesuaikan saat coding. **Alur kerja AI-assisted ada di [docs/ai/development-workflow.md](docs/ai/development-workflow.md) (v4).**
 
 ---
 
-## 36. AI-Assisted Development / Vibe Coding: Operating Model (P0 untuk proses kerja)
+## 36. Alur kerja pengembangan dengan AI (dipindah)
 
-Bagian 36–44 adalah **notes operasional untuk AI coding agent** (ChatGPT/Codex, Claude Code, Cursor, Copilot, atau agent lain). *Vibe coding* pada sistem antrean terdistribusi harus tetap **spec-driven, reviewable, dan test-driven**. Kemudahan membuat kode tidak boleh mengorbankan invariants pada Bagian 6–9, 16, 27–30.
+Bagian 36–44 (model operasi AI agent, aturan `AGENTS.md`, alur plan–test–implement–verify, gerbang verifikasi, backlog awal, dan format handoff) dipindah ke [docs/ai/development-workflow.md](docs/ai/development-workflow.md) karena bukan desain sistem. Nomor bagian dipertahankan di dokumen itu agar rujukan lama (mis. §42.3 dan §43) tetap cocok. Daftar skill pihak ketiga, skill lokal, dan prompt pack (§39–§41) dihapus karena cepat usang.
 
-### 36.1 Urutan sumber kebenaran
-
-Saat agent mendapat instruksi yang bertentangan, gunakan urutan ini:
-
-1. **Keamanan, data nyata, dan persetujuan operator** (jangan menjalankan aksi destruktif tanpa approval).
-2. **Keputusan arsitektur yang disetujui** dalam dokumen v4 + ADR aktif.
-3. **Keadaan nyata repository saat itu**: file, modul, migration yang sudah diterapkan, kontrak test yang sudah dipertahankan. Bila berbeda dengan desain, **laporkan discrepancy**; jangan diam-diam menimpa.
-4. **`AGENTS.md` repository** dan checklist milestone/issue.
-5. **Community Agent Skills**: saran proses/idiom, bukan izin mengganti teknologi atau semantik job.
-6. Asumsi agent. Jika asumsi berdampak pada correctness/security, tulis dulu dalam plan dan minta keputusan sebelum perubahan besar.
-
-### 36.2 Batas implementasi yang tidak boleh dilompati
-
-| Jangan lakukan otomatis | Kenapa | Tindakan pengganti |
-|---|---|---|
-| Mengganti Fiber ↔ framework lain atau MySQL ↔ database lain | Mengubah kontrak desain | ADR + review eksplisit |
-| Mengganti Redis Streams menjadi Redis Lists/ PubSub | Hilang consumer-group dan PEL recovery | Ikuti §8 dan §9 |
-| Meng-ACK Redis sebelum commit DB yang memastikan state aman | Berpotensi kehilangan job | Unit/integration test urutan commit → ACK |
-| Mengklaim exactly-once | Bertentangan dengan model delivery | Dokumentasikan at-least-once + idempotency |
-| Membuat custom arbitrary executor / URL bebas | Scope dan permukaan serangan meningkat | Hanya 4 job type dan target mock server-configured |
-| Menyimpan plaintext API key | Credential leakage | HMAC/key digest + secret shown once (§27) |
-| Membuat giant diff lintas 15 package untuk perubahan kecil | Sulit dibuktikan benar | Vertical slice dengan acceptance test |
-| Menambahkan library tanpa alasan/versi | Dependency & security drift | Jelaskan tradeoff, pin version, update `go.mod` |
-| Menyatakan “tests pass” tanpa menjalankan command | False confidence | Laporkan `not run`, alasan, dan next verification |
-
-### 36.3 Prinsip sesi dan context hygiene
-
-- **Satu pekerjaan = satu target perilaku** dengan tes dan acceptance criteria; jangan minta agent membangun seluruh Antriaga dalam satu prompt.
-- Maksimal **satu boundary arsitektur utama** per tugas (misalnya domain+usecase, adapter+integration test, atau HTTP+DTO+Swagger). Untuk perubahan lintas komponen, pecah fase.
-- Setiap prompt menyertakan **scope**, **file yang relevan**, **referensi § v4**, **perilaku yang diinginkan**, **test**, dan **non-goals**.
-- Saat konteks panjang/agent berganti, gunakan `docs/ai/worklog.md` dan `docs/ai/decisions.md`, bukan mengandalkan ingatan chat.
-- Agent tidak boleh membuat hasil benchmarking, coverage, atau deployment status palsu. Angka baru wajib berasal dari output tool/test sungguhan.
-- Review manual khusus untuk **migrations, auth, ownership query, idempotency, leases, recovery, side effects, dan cleanup**.
-
----
-
-## 37. Repository Agent Rules: `AGENTS.md` dan Folder AI
-
-`AGENTS.md` di root adalah **kontrak kerja pendek** yang selalu dapat dibaca agent, bukan pengganti blueprint 3.000+ baris. Blueprint lengkap ada di `SYSTEM_DESIGN.md`, yang dirujuk oleh `AGENTS.md`.
-
-### 37.1 File pendukung yang disarankan
-
-| Path | Fungsi | Kapan diperbarui |
-|---|---|---|
-| `AGENTS.md` | Guardrails arsitektur, DoD, security, workflow agent | Saat kebijakan development berubah |
-| `SYSTEM_DESIGN.md` | System design rujukan | Hanya setelah review keputusan desain |
-| `design/adr/ADR-XXXX-*.md` | Alasan keputusan/alternatif/risiko | Saat ada tradeoff/breaking change |
-| `docs/ai/task-template.md` | Template ticket/prompt per vertical slice | Saat format tugas berubah |
-| `docs/ai/worklog.md` | Progress dan verifikasi aktual, bukan klaim | Di akhir setiap task |
-| `docs/ai/decisions.md` | Ringkasan keputusan yang belum jadi ADR | Saat keputusan dibuat |
-| `.agents/skills/<name>/SKILL.md` | Skill custom yang sudah direview | Ketika prosedur repetitif stabil |
-| `.github/workflows/ci.yml` | Gates otomatis untuk membuktikan perubahan | Bersamaan dengan perubahan commands |
-
-### 37.2 Isi `AGENTS.md` yang disarankan
-
-Gunakan file pendamping `AGENTS.md` untuk isi lengkap. Minimal wajib mencakup:
-
-1. Stack dan **4 job types**, non-goals, dependency direction.
-2. Source of truth, outbox, DB-commit-before-XACK, lease fencing, at-least-once/idempotency.
-3. Auth client-based API key, scope dan ownership; secret redaction.
-4. Structured logs dan Swagger yang wajib sinkron dengan perubahan kode.
-5. Working protocol: **inspect → plan → red test → minimal implementation → verification → report**.
-6. Larangan perubahan destruktif dan instalasi skill/script sembarangan.
-
-**Penting:** agent harus mengikuti `AGENTS.md` sekaligus melihat keadaan nyata repository. Jangan membuat `CLAUDE.md`, `.cursor/rules`, atau `.github/copilot-instructions.md` berisi instruksi yang saling bertentangan; jika perlu, buat file adapter singkat yang mengarah ke satu aturan kanonik `AGENTS.md`.
-
-### 37.3 Template task singkat (`docs/ai/task-template.md`)
-
-```markdown
-# Task: <nama spesifik>
-- Milestone / issue: <M1/M2/M3/M4, ticket>
-- Goal: <satu perilaku yang harus bekerja>
-- Referensi desain: <§X.Y, §Z>
-- In scope: <file/package>
-- Out of scope: <jelas>
-- Invariants: <DB commit, idempotency, auth, dll>
-- Acceptance tests: <nama test, edge cases>
-- Migration/API/Swagger impact: <none / rincian>
-- Verification commands: <perintah konkret>
-- Risk and rollback: <singkat>
-```
-
----
-
-## 38. Workflow Perubahan Kecil: Plan → Test → Implement → Verify
-
-### 38.1 Prosedur standar untuk agent
-
-1. **Preflight:** baca `AGENTS.md`, bagian desain terkait, `go.mod`, package yang berubah, migrasi, test existing, dan Makefile. Jangan mengarang struktur package.
-2. **Task plan:** jawab singkat “tujuan, file yang diubah, risiko correctness, test yang ditambah, non-goals”. Jika ada design mismatch, catat dan hentikan perubahan arsitektur sampai diputuskan.
-3. **RED:** tulis test yang mereproduksi behavior/bug. Untuk concurrency gunakan barrier/channel/controlled fake clock; **hindari `time.Sleep()` yang membuat test flaky**.
-4. **GREEN:** implementasi minimum hingga test lolos; pertahankan domain/application bebas dari Fiber/GORM/go-redis.
-5. **REFACTOR:** rapikan error wrapping, penamaan Go, transaction boundaries, context propagation. Jangan mengubah behavior tanpa test.
-6. **Verifikasi aktual:** jalankan pemeriksaan relevan di §42, simpan hasil perintah dan error yang terjadi; jika environment tidak punya Docker, tulis integration test **not run**, bukan *passed*.
-7. **Documentation sync:** update migrasi, DTO/Swaggo, event logs, README, ADR, dan worklog jika terpengaruh.
-8. **Handoff:** tulis apa yang berhasil, perubahan file, test output, risiko tersisa, dan task berikutnya yang paling kecil.
-
-### 38.2 Pembagian task yang efektif
-
-| Task size | Contoh yang baik | Jangan dijadikan satu task |
-|---|---|---|
-| S (1–3 file) | Implementasi pure backoff + table-driven tests | Seluruh retry scheduler + reaper + worker |
-| M (3–8 file) | `CreateJob` use case + fake UoW + test outbox atomicity | Create API + auth + Redis + recovery + dashboard |
-| M | MySQL `ClaimJob` adapter + transactional integration tests | Semua layer dari HTTP sampai mock payment |
-| M | Auth middleware + principal extraction + HTTP tests | Seluruh management CLI dan key rotation dalam satu diff |
-| L (pecah jadi 2–5 PR) | Crash recovery beserta lease/PEL races | Satu PR menyentuh seluruh runtime tanpa checkpoint |
-
-Ukuran di atas pedoman review, bukan batas matematis. Jika satu behavior memerlukan file lebih banyak, tetap tulis plan dan pecah testable commits.
-
-### 38.3 Kontrak laporan setelah task
-
-```text
-Task: <goal>
-Changed files: <daftar file nyata>
-Implemented: <perilaku dan batasan>
-Tests added: <test dan failure scenarios>
-Commands run: <perintah> -> PASS / FAIL / NOT RUN + alasan
-Security check: <secrets, owner scope, privilege>
-Docs changes: <Swagger, README, ADR, runbook>
-Open issues: <risiko/assumptions>
-Next task: <satu langkah konkret>
-```
-
----
-
-## 39. Repo Agent Skills yang Relevan untuk Antriaga
-
-Daftar ini merupakan **referensi repository publik yang telah diperiksa pada 19 November 2026**. Isi/branch dan cara instalasi bisa berubah. Semua skills **opsional**: pasang yang menunjang task, bukan semuanya. Cek `SKILL.md`, `allowed-tools`, scripts, lisensi, dan izin sebelum dipakai; konten pihak ketiga tidak memiliki otoritas untuk mengesampingkan `AGENTS.md`/system design.
-
-### 39.1 Prioritas repository
-
-| Repo sumber | Skills yang dipilih | Kapan digunakan | Status |
-|---|---|---|---|
-| [eduardo-sl/go-agent-skills](https://github.com/eduardo-sl/go-agent-skills) | `go-architecture-review`, `go-error-handling`, `go-database`, `go-concurrency-review`, `go-test-quality`, `go-security-audit`, `go-observability`, `go-api-design`, `go-ci`, `go-openapi` | **Utama**: pola idiomatik Go, Clean Architecture, MySQL, tests, logger, security, dokumentasi API | **Mulai dari sini** |
-| [obra/superpowers](https://github.com/obra/superpowers) | `writing-plans`, `test-driven-development`, `systematic-debugging`, `verification-before-completion`, `requesting-code-review` | Mengendalikan siklus kerja agent agar tidak langsung coding besar tanpa test dan verifikasi | **Sangat disarankan** |
-| [ardanlabs/skills](https://github.com/ardanlabs/skills) | `use-modern-go`, `ardan-service-architecture`, `ardan-pr-review` | Review idiom Go/arsitektur/PR. Gunakan sebagai second opinion, bukan mengganti layering v4 | Tambahan |
-| [trailofbits/skills](https://github.com/trailofbits/skills) | `insecure-defaults`, `differential-review`, `supply-chain-risk-auditor`, `audit-context-building` | Security review ketika auth, credentials, GitHub Actions, dependency, dan release dibuat | Review keamanan |
-| [anthropics/skills](https://github.com/anthropics/skills) | `skill-creator`, `doc-coauthoring` | Opsional untuk membuat skill lokal khusus Antriaga atau memelihara dokumen desain | Opsional |
-
-**Catatan integrasi:** `go-agent-skills` adalah repository Agent Skills kompatibel banyak agent; `obra/superpowers`/`ardanlabs`/`trailofbits` punya metode instalasi berbeda per agent. Jangan menganggap semua bisa diaktifkan dengan perintah sama. Nama-nama di atas adalah skill/fitur **yang dicantumkan oleh upstream**, bukan skill yang sudah diinstal di repository Antriaga.
-
-### 39.2 Skill-to-task mapping (gunakan 1–3 per task)
-
-| Pekerjaan Antriaga | Skill pertama | Skill pelengkap | Gate manual wajib |
-|---|---|---|---|
-| Desain package/domain/usecase/ports | `go-architecture-review` | `writing-plans` | Review dependency rule §4.3 |
-| MySQL migrations + transactions + outbox | `go-database` | `go-test-quality` | Integrasi `TX rollback`, duplicate publish |
-| REST Fiber v3 dan Swaggo | `go-api-design` | `go-openapi` | Validasi di docs Fiber/Swaggo yang dipin; UI/DTO test |
-| Client API keys / HMAC / scopes | `go-security-audit` | `insecure-defaults` | Threat review, isolation tests, no plaintext/log secret |
-| Worker concurrency dan shutdown | `go-concurrency-review` | `go-test-quality` | Race detector, leak/shutdown integration test |
-| Retry, scheduler, reaper, lease fencing | `systematic-debugging` | `go-concurrency-review` | Fault-injection + crash-window matrix §9.6 |
-| slog, metrics, structured events | `go-observability` | `go-test-quality` | No false success before commit, redaction tests |
-| Refactor atau bug fix | `test-driven-development` | `verification-before-completion` | Reproduce bug, `go test`, check regression |
-| PR security dan dependencies | `differential-review` | `supply-chain-risk-auditor` | Human review, `govulncheck`, scan secrets |
-| Pipeline/CI and quality gates | `go-ci` | `ardan-pr-review` | Actual CI green, pinned versions |
-
-**Batas rekomendasi:** `go-openapi` membahas praktik OpenAPI, sedangkan v4 tetap menggunakan **Swaggo Swagger 2.0** sesuai §13. Skill **tidak boleh memigrasikan tooling ke OpenAPI 3** tanpa ADR dan persetujuan.
-
-### 39.3 Instalasi selektif (contoh berdasarkan instruksi upstream)
-
-Contoh untuk agent yang mendukung CLI Agent Skills dan sudah memiliki Node/npm:
-
-```bash
-# Tinjau skills yang tersedia; belum memasang apa pun.
-npx skills add eduardo-sl/go-agent-skills --list
-
-# Contoh pemasangan subset untuk project ini; pilih agent target di prompt interaktif.
-npx skills add eduardo-sl/go-agent-skills \
-  --skill go-architecture-review \
-  --skill go-error-handling \
-  --skill go-database \
-  --skill go-test-quality \
-  --skill go-concurrency-review
-```
-
-Untuk skills proses dari Superpowers, ikuti cara instalasi **per agent** di [README upstream](https://github.com/obra/superpowers#installation). Untuk security skills dari Trail of Bits, rujuk [README upstream](https://github.com/trailofbits/skills#installation). Tinjau scripts dan permissions sebelum memberi akses tulis/terminal. Versi/tag atau commit skills yang akhirnya dipakai sebaiknya **dicatat dan dipin** dalam dokumentasi project agar perilaku agent dapat direproduksi.
-
----
-
-## 40. Skill Lokal yang Sebaiknya Dibuat untuk Antriaga
-
-Skill umum membantu idiom Go, tetapi tidak mengetahui correctness rules Antriaga. Setelah dua atau tiga task berulang, pertimbangkan **satu custom skill** yang *membaca spesifikasi lokal*, misalnya `.agents/skills/antriaga-reliability/SKILL.md`:
-
-````markdown
----
-name: antriaga-reliability
-description: Review or implement Antriaga job creation, publish, claim, ACK, retry, lease recovery, and idempotency changes. Use whenever editing application execution/recovery, mysql transaction adapter, Redis Streams adapter, or worker runtime.
----
-
-# Antriaga reliability guard
-
-Before touching code, read `AGENTS.md` and system design §§6–9, 27–30.
-
-## Checklist
-
-1. Job + outbox transaction atomic? For immediate jobs, no publish before commit.
-2. MySQL is source of truth; Redis message only carries ID/generation.
-3. Every worker claim is conditional on status+generation+attempts, with a lease token.
-4. Heartbeat and every finalize require processing status, matching lease token, and strict expiry checked with MySQL time after the job row lock. Lost lease means no mutation or XACK (§9.2).
-5. Handler retries vs redelivery vs lease recovery vs outbox retry are distinct.
-6. Downstream side effects use stable idempotency keys; do not claim exactly-once.
-7. Recovery validates DB lease before and after claiming Redis PEL ownership.
-8. Bounded concurrency: do not consume more than available execution slots.
-9. Tests cover duplicate messages, crash windows, races, failed commit and XACK.
-10. Emit structured slog events without secrets, and report actual test output.
-
-If a rule is violated, report the exact invariant and file/line, not a generic suggestion.
-````
-
-**Saran:** jangan membuat 20 skill custom sejak hari pertama. Mulai dari `antriaga-reliability`, kemudian `antriaga-api-contract` (DTO/Swaggo/auth) dan `antriaga-release-check` hanya jika kebutuhan berulang terbukti. Evaluasi dengan task konkret: apakah skill mengurangi regresi, bukan sekadar menambah instruksi.
-
----
-
-## 41. Prompt Pack — Siap Copy untuk AI Coding Agent
-
-Semua prompt berikut berasumsi agent dapat membaca repository dan blueprint di `SYSTEM_DESIGN.md`.
-
-### 41.1 Prompt sesi baru / repo onboarding
-
-```text
-You are implementing Antriaga, a Go Fiber v3 distributed background job engine.
-Read AGENTS.md and SYSTEM_DESIGN.md before editing.
-Inspect the real repository first; identify current milestone and what exists.
-Return: current status, missing P0 components, package dependency violations,
-and the smallest next task with precise files and acceptance tests.
-Do not write code yet. Do not claim any tests were executed.
-```
-
-### 41.2 Prompt implementasi vertical slice
-
-```text
-Implement only: <ONE BEHAVIOR>. Milestone: <M1/M2/M3/M4>.
-Refer to design sections <X.Y, Z>. In scope: <packages/files>.
-Out of scope: <features to avoid>. Preserve MySQL source of truth,
-at-least-once semantics, Clean Architecture boundaries, and client ownership.
-First inspect existing code and propose plan, tests (RED), and risk.
-Then implement the minimum code, run relevant tests, and report actual outputs.
-Update Swagger/migration/logging only where this change requires it.
-```
-
-### 41.3 Prompt atomic CreateJob + scoped idempotency
-
-```text
-Implement CreateJob use case and its unit tests only.
-Read §§7, 9.1, 11, 27. One transaction must persist jobs + outbox
-for immediate jobs. client_id comes from authenticated principal, never body.
-Dedup is scoped to client_id; same key with different request hash returns 409.
-Test transaction rollback, duplicate key, cross-client key reuse,
-unsupported payload_version, and correct slog events after commit.
-Do not implement Redis publisher or mock external clients in this task.
-```
-
-### 41.4 Prompt Redis recovery / race review
-
-```text
-Review (do not rewrite) the current recovery implementation against §§8–9 and 29.
-Inspect XPENDING/XCLAIM ownership changes, DB lease validity,
-post-claim DB recheck, lease expiry with the token still current, lock-wait timing,
-stale generation, and XACK timing. Apply the deterministic cases in §29.3.
-Produce a numbered list of actual bugs with file:line, reproduction tests,
-and the smallest safe patch. No theoretical bug claims without code evidence.
-```
-
-### 41.5 Prompt auth security review
-
-```text
-Audit API key generation/verification and client isolation against §27.
-Check crypto/rand entropy, stored HMAC digest, pepper config, secret shown once,
-rotation/revocation, scope authorization, 404 masking for cross-client jobs,
-unique idempotency by client, rate limiting, and log redaction.
-Add/identify negative tests. Do not print API keys, pepper, or live tokens.
-```
-
-### 41.6 Prompt bug fixing dan penutupan task
-
-```text
-Reproduce this bug with a deterministic failing test first: <bug>.
-Trace the cause; do not make speculative edits. Fix with minimal code.
-Run gofmt, go vet ./..., and relevant go test commands, including -race
-for concurrency changes where supported. If integration tests need Docker
-and Docker is unavailable, explicitly mark NOT RUN.
-Report changed files, verified commands, remaining risks, and next step.
-```
-
-### 41.7 Prompt review pull request
-
-```text
-Review this diff for Antriaga correctness, not style alone.
-Prioritize: DB transactions, duplicate execution, Redis ACK order,
-lease races, per-client ownership and API key security, long-running
-handler shutdown, and test gaps. Output findings by severity with exact
-file:line references and reproduction guidance. If none found, state
-remaining coverage limitations. Do not modify files during review.
-```
-
----
-
-## 42. Verification Gates untuk AI-Assisted Development
-
-**Perintah di bawah adalah target CI/Makefile yang harus diimplementasikan**, bukan klaim sudah tersedia atau lulus. Jangan memberi test status `PASS` sebelum menjalankannya pada repository nyata.
-
-### 42.1 Fast loop (setiap perubahan kecil)
-
-```bash
-gofmt -w <modified-go-files>  # hanya file Go yang disentuh
-go vet ./...
-go test ./... -count=1
-```
-
-Untuk memeriksa formatting di CI secara non-mutating, gunakan `gofmt -l` dan fail bila output tidak kosong. Untuk perubahan concurrency:
-
-```bash
-go test -race ./... -count=1
-```
-
-**Prasyarat race detector:** platform Go/CGO/compiler mendukung `-race`. Bila tidak tersedia, catat keterbatasannya dan pastikan gate dijalankan pada CI yang cocok sebelum merge.
-
-### 42.2 Extended loop (setiap PR yang menyentuh adapter/runtime)
-
-| Perubahan | Bukti wajib sebelum merge |
-|---|---|
-| Domain/use case | Unit tests + table-driven negative paths + no forbidden imports |
-| MySQL adapter/migration | Testcontainers MySQL, TX rollback, `SKIP LOCKED`, migration up/down policy |
-| Redis adapter/worker | Consumer group integration, duplicate message, ACK failure, slot-bound concurrency |
-| Scheduler/reaper | Fault injection, lease races, idempotency, stale generation, failed DB commit |
-| Auth/admin CLI | Key lifecycle tests, cross-client 404, scopes, secret redaction and expiry |
-| HTTP/DTO | Fiber `app.Test`, validation, Swagger regenerated + diff check |
-| Logging | Required events present, no secret/PII in events, no false success before commit |
-| Release/dependency | Pin versions, `govulncheck`, secret scan, review image/deploy config |
-
-### 42.3 Makefile contract yang sebaiknya dibuat
-
-```makefile
-# Target names are proposed; commands depend on actual repository setup.
-.PHONY: fmt-check vet test test-race test-integration swag-gen swag-check build verify
-fmt-check:
-	@test -z "$$(gofmt -l $$(find cmd internal examples -name '*.go' -type f))"
-vet:
-	go vet ./...
-test:
-	go test ./... -count=1
-test-race:
-	go test -race ./... -count=1
-test-integration:
-	go test -tags=integration ./tests/integration/... -count=1
-swag-gen:
-	swag init -g cmd/api/main.go -d ./ --parseInternal -o ./docs
-swag-check: swag-gen
-	git diff --exit-code -- docs/
-build:
-	go build ./cmd/...
-verify: fmt-check vet test build
-```
-
-Perhatikan: target `fmt-check` memakai `find` POSIX, dan `make` biasanya tidak terpasang di Windows. Sediakan `scripts/check.ps1` yang menjalankan `gofmt -l`, `go vet`, `go test`, dan `go build`. CI Linux memakai target Makefile di atas. `go test -race` di Windows membutuhkan `CGO_ENABLED=1` dan kompiler C (mis. MinGW-w64). Jika tidak tersedia, catat gerbang race sebagai NOT RUN lokal dan jalankan di CI. `test-integration` butuh tag/path nyata, Docker/Testcontainers, dan migrasi test. `swag-check` hanya valid jika CLI Swaggo sudah **dipin** dan generated docs dikomit. Atur error handling Makefile ketika folder `examples` belum tersedia saat Milestone 1.
-
-### 42.4 Gate penutupan milestone
-
-| Milestone | Blocker untuk dinyatakan selesai |
-|---|---|
-| M1 | Auth + owner scope; migrations & UoW; create/list/get; Swagger sinkron; rollback test |
-| M2 | Actual consumer groups; bounded worker concurrency; outbox publish; success/dead E2E |
-| M3 | Retry & scheduler; worker lease & recovery races; duplicate/ACK/crash E2E |
-| M4 | Report output, dashboards/metrics, runbooks minimum, demo reproducible, release/security review |
-
-**Stop condition:** jika test failure membuktikan job loss, double capture, cross-client data leak, plaintext secret, atau stale lease menimpa active job, jangan lanjut ke milestone berikutnya sebelum dibuat reproduksi dan perbaikan diverifikasi.
-
----
-
-## 43. Implementation Backlog yang Cocok untuk Agent (Contoh Awal)
-
-Untuk menjaga momentum tanpa membangun terlalu banyak sekaligus, mulailah dari task berikut:
-
-| Urutan | Task | Acceptance minimum | Referensi |
-|---:|---|---|---|
-| 1 | Scaffold Go module, `cmd/*`, config, manual DI, `slog` JSON, CI skeleton | `go build ./cmd/...`, unit logger/redaction | §3–5, §16 |
-| 2 | Domain Client, ApiKey, Job, JobStatus, payload versioning | State + validation tests, no infrastructure imports | §6, §27, §30 |
-| 3 | Versioned SQL migrations `clients`, `api_keys`, `jobs`, `attempts`, `outbox` | MySQL Testcontainers migration smoke/rollback policy | §7, §27 |
-| 4 | Admin create client & issue key (crypto/rand + HMAC) | Key shown only once, digest persisted; negative tests | §27 |
-| 5 | Principal extraction, scope middleware, ownership | Invalid/revoked key denied; cross-client job `404` | §12, §27 |
-| 6 | `CreateJob` application service + MySQL UoW | Job+outbox atomic, scoped idempotency, rollback test | §9.1, §11 |
-| 7 | Fiber HTTP POST/GET/LIST + Swaggo | Validation, response contract, regenerated docs, HTTP tests | §12–14 |
-| 8 | Redis Streams adapter + dispatcher only | `XADD` after commit, idempotent republish test | §8, §9.1 |
-| 9 | Worker claim/finalize + registry + mock webhook | conditional claim, ack ordering, negative tests | §9.2, §10 |
-| 10 | Scheduler, retry, crash recovery in separate PRs | fault injection and lease race matrix | §9.3–9.6, §29 |
-
-**Catatan dependency:** urutan di atas adalah backlog awal. Bila `go build ./cmd/...` belum bisa lewat karena entrypoints belum dibuat, tulis skeleton minimal dulu, jangan menandai gate PASS secara palsu. Pengujian payment dan MinIO mengikuti milestone dalam §21, bukan blocker untuk ticket scaffolding.
-
----
-
-## 44. Session Handoff dan Review Akhir (V4)
-
-Simpan ringkasan singkat sebagai konteks untuk agent berikutnya. Contoh *format*, bukan status implementasi nyata:
-
-```markdown
-# AI Worklog — Antriaga
-Updated: <UTC timestamp>
-Milestone: <1–4>
-Task: <satu target>
-
-## Implemented
-- <verified behavior>
-
-## Files changed
-- <real path>: <purpose>
-
-## Verification evidence
-- `go test ./... -count=1`: <PASS/FAIL/NOT RUN>
-- `go test -race ./...`: <PASS/FAIL/NOT RUN>
-- Integration/Testcontainers: <PASS/FAIL/NOT RUN and reason>
-
-## Decisions and risks
-- <ADR or unresolved issue>
-
-## Next smallest task
-- <exact behavior + expected tests>
-```
-
-**Quality statement:** Skill repository eksternal dapat membantu menulis kode lebih idiomatik, tetapi **tidak membuktikan** Antriaga fault-tolerant. Klaim reliability baru sah setelah fault-injection E2E, concurrent races, log/metrics, dan idempotency diukur dengan hasil nyata. V4 menambahkan proses untuk mencapai bukti tersebut tanpa memperluas scope teknis v3.
 ---
 
 ## 45. Public Markdown Documentation — Untuk User yang Menggunakan Antriaga (v4.1)
@@ -3541,7 +2978,7 @@ Task: <satu target>
 | Integrator API/SDK | Request/response, payload version, idempotency, contoh Go | `docs/reference/api.md`, `docs/examples/go-client.md` |
 | Operator/deployer | Install, config, rotate key, deploy, monitor, debug | `docs/operations/*`, `docs/reference/configuration.md` |
 | Evaluator open source | Mengerti fitur/limitasi tanpa setup kompleks | `README.md`, `docs/README.md`, `docs/faq.md` |
-| Kontributor/AI coding agent | Perubahan kontrak API harus menyesuaikan docs publik | `AGENTS.md`, Bagian 36–44, §46–47 |
+| Kontributor/AI coding agent | Perubahan kontrak API harus menyesuaikan docs publik | `AGENTS.md`, [alur kerja](docs/ai/development-workflow.md), §46–47 |
 
 ### 45.2 Struktur wajib dokumentasi Markdown
 
