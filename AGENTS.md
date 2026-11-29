@@ -1,6 +1,6 @@
 # Antriaga — Instructions for AI Coding Agents
 
-> Primary reference: [SYSTEM_DESIGN.md](SYSTEM_DESIGN.md) (sections 1–35 cover system architecture, 36–44 cover coding workflow, and 45–47 cover documentation and release gates). If the blueprint has not been copied into the repository, ask for its location before changing architecture. The actual code, migrations, and executable tests determine what has already been implemented; do not hallucinate files, endpoints, or passing tests.
+> Primary reference: [SYSTEM_DESIGN.md](SYSTEM_DESIGN.md) (sections 1–35 cover system architecture, and 45–47 cover documentation and release gates; the coding workflow, formerly sections 36–44, is in [docs/ai/development-workflow.md](docs/ai/development-workflow.md)). If the blueprint has not been copied into the repository, ask for its location before changing architecture. The actual code, migrations, and executable tests determine what has already been implemented; do not hallucinate files, endpoints, or passing tests.
 
 ## Objective and scope
 

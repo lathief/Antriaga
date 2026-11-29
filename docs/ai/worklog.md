@@ -71,6 +71,33 @@ Catat satu entri per pekerjaan. Gunakan ID kartu atau issue, dan sertakan commit
 - **Branch:** `docs/portfolio-reprioritize` sudah di-merge lewat PR #3, jadi pekerjaan ini memakai branch baru dari `master`.
 - **Berikutnya:** Task 2 setelah branch ini di-merge.
 
+## Penyederhanaan cakupan (branch `docs/simplify-scope`)
+
+- **Tujuan dan status:** menerapkan hasil review senior backend, principal, dan DevOps: kurangi yang tidak perlu, tutup celah kecil. Hanya dokumen, tidak ada kode.
+- **Perubahan utama:**
+  - Satu proses `maintenance` menggantikan tiga proses scheduler, dispatcher, dan reaper.
+  - Skema MVP tanpa `priority` dan `last_used_at`. `XAUTOCLAIM` keluar dari alur utama. Ada penanganan pesan PEL tidak terbaca.
+  - Bagian 36–44 dipindah ke `docs/ai/development-workflow.md` (§39–§41 dihapus). Bagian 31–34 sempat diringkas lalu dipulihkan (lihat entri berikutnya). Kerangka `docs/runbooks/` dihapus.
+  - Rencana: spike MySQL sebagai tes pertama Task 4, kontrak handler, CI bertingkat, profil Compose `core` dan `obs`, deliverable backup dan restore, varian MySQL saja wajib diukur, definisi selesai M1 sampai M3.
+- **Ukuran blueprint:** sebelumnya 3.696 baris, kini 3.247 baris (`wc -l`) setelah bagian 31–34 dipulihkan. `docs/ai/development-workflow.md` berisi 222 baris.
+- **Pemeriksaan:** pemeriksa tautan relatif dijalankan setelah perubahan. Anchor yang diacu dicocokkan manual dengan judul bagian. Hasil ada di laporan commit.
+- **Belum dijalankan:** lint Markdown. Tidak ada tes runtime karena belum ada kode. Semua catatan baru berstatus rencana dan belum diverifikasi.
+- **Berikutnya:** Task 2 setelah branch ini di-merge.
+
+## Tinjau ulang pemindahan dan pemulihan detail (branch `docs/simplify-scope`)
+
+- **Tujuan dan status:** menutup dua catatan dari entri sebelumnya: isi §36–§44 yang dipindah belum ditinjau, dan ringkasan §31–§34 menghapus detail desain. Hanya dokumen.
+- **Pemulihan:** bagian 31–34 dikembalikan ke isi penuh dari commit `1ca90e4` (SQL `job_events`, contoh payload requeue, query insiden, langkah cleanup). Penyesuaian hanya istilah `maintenance` di tabel runbook dan satu kalimat bahwa folder `docs/runbooks/` dibuat saat runbook pertama ditulis.
+- **Tinjau ulang `docs/ai/development-workflow.md`:**
+  - §36: judul pembuka, urutan sumber kebenaran, dan batas job type disesuaikan dengan pengerjaan bertahap serta penghapusan §39–§41.
+  - §37: tabel berkas pendukung ditambah rencana implementasi, matriks verifikasi, dan `CONTRIBUTING.md`. Template task menaut ke `task-template.md`.
+  - §42: build memakai `-trimpath`, CI bertingkat, dan gerbang M1, M3, M4 disesuaikan dengan spike MySQL, demo crash, dan status opsional M4.
+  - §43: urutan lama (sebagian bentrok dengan Task 1–10, termasuk "CI skeleton") diganti urutan setelah M1 yang selaras dengan rencana.
+  - §44: format handoff menaut ke `worklog.md`.
+- **Pemeriksaan:** pemeriksa tautan relatif 253 tautan, 0 rusak. Anchor antar-dokumen 31, 0 hilang. Tabel Markdown terputus: 0. Semuanya LULUS. Sisa rujukan §39–§41 hanya catatan penghapusan.
+- **Belum dijalankan:** lint Markdown. Tidak ada tes runtime karena belum ada kode. Isi §36.2, §38, dan §42.2 tidak diubah karena sudah sesuai, tetapi belum diuji terhadap kode nyata.
+- **Berikutnya:** Task 2 setelah branch ini di-merge.
+
 ## Format entri
 
 ```text

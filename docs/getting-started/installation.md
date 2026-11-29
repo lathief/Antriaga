@@ -18,10 +18,8 @@
 | `mysql` | Data durable jobs, attempts, clients, keys, outbox |
 | `migrate` | Menjalankan migrasi satu kali setelah MySQL sehat, lalu keluar |
 | `redis` | Stream event dan consumer groups |
-| `dispatcher` | Publikasi transactional outbox ke Redis |
 | `worker` | Eksekusi handler untuk job types |
-| `scheduler` | Mengaktifkan scheduled/retrying jobs |
-| `reaper` | Memulihkan pending jobs / stale lease |
+| `maintenance` | Satu proses dengan tiga loop: scheduler (mengaktifkan scheduled/retrying jobs), dispatcher (publikasi transactional outbox ke Redis), dan reaper (memulihkan pending jobs dan stale lease) |
 | `minio`, `mock-mailer`, `mock-webhook`, `mock-payment` | Storage dan provider demo |
 
 ## Menjalankan lingkungan lokal (setelah implementasi tersedia)
@@ -35,7 +33,7 @@ curl --fail http://localhost:8080/health/live
 curl --fail http://localhost:8080/health/ready
 ```
 
-`make up` menunggu MySQL sehat dan service `migrate` keluar sukses sebelum aplikasi berjalan. API dan scheduler dapat mulai meski Redis belum siap. Worker, dispatcher, dan reaper menunggu Redis. Set `MYSQL_MIGRATION_URL` untuk service `migrate` di `.env`. Jika startup tertahan, periksa `docker compose -f deployments/docker-compose.yml logs migrate`. Target ini masih direncanakan dalam blueprint.
+`make up` menunggu MySQL sehat dan service `migrate` keluar sukses sebelum aplikasi berjalan. API dan maintenance dapat mulai meski Redis belum siap (loop dispatcher dan reaper mencoba lagi sampai Redis siap). Worker menunggu Redis. Set `MYSQL_MIGRATION_URL` untuk service `migrate` di `.env`. Jika startup tertahan, periksa `docker compose -f deployments/docker-compose.yml logs migrate`. Target ini masih direncanakan dalam blueprint.
 
 Contoh pembuatan pepper (untuk local development saja):
 

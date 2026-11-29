@@ -4,7 +4,7 @@
 
 ## Deployment minimum
 
-- Pisahkan proses `api`, `dispatcher`, `worker`, `scheduler`, `reaper` supaya bisa direstart dan diskalakan terpisah.
+- Pisahkan proses `api`, `worker`, dan `maintenance` (scheduler, dispatcher, dan reaper berjalan sebagai tiga loop dalam satu proses) supaya bisa direstart dan diskalakan terpisah.
 - MySQL 8.4 dengan persistent volume, migration versioned, serta backup/recovery teruji.
 - Redis 7+ dengan persistence (mis. AOF) serta network internal; Redis adalah transport dan **bukan source of truth**.
 - MinIO untuk output report dan mock services untuk demo MVP.
@@ -15,8 +15,8 @@
 1. Pin image/tag dependency dan version migration; review secrets di secret manager.
 2. Tunggu MySQL sehat. Jalankan migration `clients` → `api_keys` → `jobs` → `job_attempts` → `outbox_events`. Pada Compose, service `migrate` harus keluar sukses sebelum aplikasi dimulai.
 3. Pastikan `AUTH_KEY_PEPPER_B64` valid dan konsisten antara API dan admin CLI di environment tersebut.
-4. Jalankan API dan scheduler setelah migrasi selesai. Periksa readiness MySQL dan outbox untuk API.
-5. Setelah Redis siap, jalankan dispatcher, reaper, dan worker. Pastikan consumer group di-bootstrap secara idempoten dan periksa readiness tiap proses. API memakai MySQL untuk readiness dan tetap menjalankan limiter lokal saat Redis putus. Job baru tetap tunduk pada kuota client serta ambang job aktif dan outbox.
+4. Jalankan API dan `maintenance` setelah migrasi selesai. Periksa readiness MySQL dan outbox untuk API.
+5. Setelah Redis siap, jalankan worker. Loop dispatcher dan reaper di `maintenance` mencoba lagi dengan backoff sampai Redis siap. Pastikan consumer group di-bootstrap secara idempoten dan periksa readiness tiap proses. API memakai MySQL untuk readiness dan tetap menjalankan limiter lokal saat Redis putus. Job baru tetap tunduk pada kuota client serta ambang job aktif dan outbox.
 6. Buat client dan key dari operator/admin CLI dengan scope paling kecil.
 7. Jalankan quickstart smoke test + test isolasi antar client sebelum mengekspos API.
 8. Pasang monitoring queue/outbox/dead/lease/ACK error dan atur alert.

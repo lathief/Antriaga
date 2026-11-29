@@ -16,6 +16,7 @@
 | 2 | Requeue manual untuk job `dead` (§31) | Operator membutuhkan cara terkontrol untuk mengulang kegagalan yang sudah diperbaiki | Job baru tertaut ke asal, scope dan owner diperiksa, audit tercatat, request ulang tidak membuat dua job, dan kontrak idempotensi downstream diuji. |
 | 3 | Runbook insiden, SLO, dan latihan restore (§33) | Sudah ada baseline dan operator dapat mengukur backlog serta waktu pulih | Alert terhubung ke runbook. Latihan gangguan Redis dan restore MySQL menghasilkan waktu pemulihan serta hasil rekonsiliasi yang terdokumentasi. |
 | 4 | Rotasi pepper API key (dual-verify per `pepper_version`, §27.3) | Pepper diduga bocor atau kebijakan mewajibkan rotasi berkala | Key lama tetap terverifikasi selama masa transisi. Key diterbitkan ulang dengan versi baru, versi lama dinonaktifkan, dan prosedurnya diuji pada lingkungan terisolasi. |
+| 5 | Jejak penggunaan API key (`last_used_at`, diperbarui terbatas per key) | Operator perlu tahu key mana yang tidak dipakai atau mencurigakan | Kolom ditambah lewat migrasi. Pembaruan dibatasi (mis. paling sering sekali per 5 menit per key) agar tidak menambah tulis pada setiap request. Tidak dipakai sebagai sumber audit otorisasi. |
 
 ## Ditunda dari cakupan awal (keputusan portofolio)
 
@@ -32,6 +33,16 @@ Kontrak untuk item ini tetap ada di blueprint dan tidak dihapus. Item ini ditund
 |---|---|---|
 | Callback saat job mencapai status terminal (`completed` atau `dead`) ke endpoint terdaftar | Pengguna perlu tahu hasil job tanpa polling, dan inti M1 sampai M3 sudah stabil | Callback dikirim setelah commit status terminal, dengan retry terbatas dan idempotency key yang stabil. Tanda tangan HMAC pada body, dan kegagalan callback tidak mengubah status job. Callback ganda tidak merusak penerima yang idempoten. |
 | Endpoint webhook terdaftar per client lewat admin CLI | Client perlu mengirim `webhook.deliver` ke endpoint miliknya sendiri | Admin mendaftarkan URL per client (allowlist) dan secret tanda tangan per client. Client tidak pernah mengirim URL di payload. Tes SSRF menolak host internal dan redirect ke host yang tidak terdaftar. Client lain tidak dapat memakai endpoint ini. |
+
+## Optimasi setelah pengukuran
+
+Jangan dikerjakan sebelum [deliverable b](ai/implementation-plan.md#deliverable-portofolio-direncanakan) menunjukkan bottleneck pada jalur yang bersangkutan.
+
+| Kandidat | Ambil saat | Kriteria selesai |
+|---|---|---|
+| Dispatcher dibangunkan saat commit, bukan hanya polling 500 ms | Latensi dari submit ke publish menjadi penyebab p95 waktu tunggu, atau beban polling kosong terukur mengganggu | Latensi publish turun pada pengukuran ulang. Polling tetap ada sebagai pengaman. |
+| Heartbeat dibatch per worker (satu `UPDATE` untuk beberapa job) | Tulis heartbeat per detik terukur mendominasi beban MySQL | Jumlah tulis per detik turun. Guard lease dan waktu MySQL setelah lock tetap berlaku per job. |
+| Memisahkan loop `maintenance` menjadi proses sendiri | Satu loop perlu diskalakan atau dijaga ketersediaannya terpisah | Kontrak tidak berubah. Beberapa instance tetap aman karena claim memakai `SKIP LOCKED`, token lease, dan recheck DB. |
 
 ## P2 — Riwayat yang dapat ditanyakan
 

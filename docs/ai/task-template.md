@@ -1,6 +1,6 @@
 # Template task Antriaga
 
-Salin blok di bawah untuk setiap task. Satu task memuat satu perilaku yang dapat dites. Rujukan: [blueprint §37.3](../../SYSTEM_DESIGN.md) dan [rencana implementasi](implementation-plan.md).
+Salin blok di bawah untuk setiap task. Satu task memuat satu perilaku yang dapat dites. Rujukan: [alur kerja §37.3](development-workflow.md) dan [rencana implementasi](implementation-plan.md).
 
 ```markdown
 # Task: <nama spesifik>

@@ -35,6 +35,6 @@ Kolom angka sengaja kosong sampai ada pengukuran. Jangan mengisinya dengan perki
 
 ## Rencana pembuktian
 
-Ukur varian antrean MySQL saja secara singkat (job per detik dan p95 waktu tunggu pada 1 dan beberapa worker) dan bandingkan dengan jalur Redis Streams. Tujuannya menunjukkan di mana varian sederhana mulai tidak cukup. Hasil dan profil bebannya dicatat di [worklog](../../docs/ai/worklog.md), lalu kolom angka di atas diisi. Rencana ini belum dijalankan.
+**Wajib, bagian deliverable b di [rencana implementasi](../../docs/ai/implementation-plan.md#deliverable-portofolio-direncanakan).** Ukur varian antrean MySQL saja secara singkat (job per detik dan p95 waktu tunggu pada 1 dan beberapa worker) dan bandingkan dengan jalur Redis Streams. Tujuannya menunjukkan di mana varian sederhana mulai tidak cukup. Hasil dan profil bebannya dicatat di [worklog](../../docs/ai/worklog.md), lalu kolom angka di atas diisi. Rencana ini belum dijalankan.
 
 Keputusan terkait: [catatan keputusan](../../docs/ai/decisions.md).

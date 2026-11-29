@@ -41,6 +41,20 @@ Catatan ini memuat perubahan dokumen dan kontrak blueprint yang sudah ditulis. E
 - Mengganti path modul placeholder dengan `github.com/lathief/Antriaga`, mem-pin `swag` v1.16.6, dan mencatat Go 1.26 untuk Fiber v3.7.0.
 - Menambah catatan Windows (tanpa `make`, `-race` butuh CGO) dan catatan limiter per replica.
 
+### Changed (documentation only, tinjau ulang pemindahan)
+
+- Bagian 31–34 blueprint dipulihkan ke isi penuh (SQL `job_events`, contoh payload requeue, dan query insiden). Hanya istilah disesuaikan dengan proses `maintenance`.
+- [development-workflow.md](docs/ai/development-workflow.md) ditinjau ulang: §36.1 dan §36.2 (job type bertahap, skill eksternal), §37.1 (berkas pendukung), §42.3 dan §42.4 (CI bertingkat, `-trimpath`, gerbang spike MySQL dan demo crash), §43 (urutan setelah M1 selaras dengan rencana), dan §44.
+- Template task (§37.3) dan format handoff (§44) menaut ke sumber tunggal di `task-template.md` dan `worklog.md`.
+
+### Changed (documentation only, penyederhanaan cakupan)
+
+- Scheduler, dispatcher, dan reaper berjalan dalam satu proses `maintenance` (service Compose: `api`, `worker`, `maintenance`). Nilai `component` di log tidak berubah.
+- Kolom `priority` dan `last_used_at` dihapus dari skema MVP. `XAUTOCLAIM` dihapus dari alur utama. Pesan PEL yang tidak terbaca diperiksa ulang dengan backoff dan metrik `antriaga_pel_undecodable`.
+- Bagian 36–44 blueprint dipindah ke [development-workflow.md](docs/ai/development-workflow.md) dengan nomor bagian dipertahankan. Bagian 39–41 (daftar skill dan prompt pack) dihapus. Kerangka `docs/runbooks/` dihapus. (Bagian 31–34 sempat diringkas lalu dipulihkan, lihat entri di bawah.)
+- Rencana: spike pembuktian MySQL sebagai tes pertama Task 4, kontrak handler di Task 3, CI bertingkat, profil Compose `core` dan `obs`, deliverable backup dan restore, varian MySQL saja wajib diukur, dan definisi selesai portofolio M1 sampai M3.
+- Tidak ada klaim demo, status CI, atau angka ukur.
+
 ### Added (documentation only, review multi-peran)
 
 - [Halaman produk](docs/product.md) (pengguna, masalah, tiga metrik sukses yang belum diukur) dan [ADR-0001](design/adr/ADR-0001-redis-streams-dengan-mysql-outbox.md) dengan tabel pembanding alternatif.
@@ -67,7 +81,7 @@ Catatan ini memuat perubahan dokumen dan kontrak blueprint yang sudah ditulis. E
 
 ### Added (documentation only, review 26 November 2026)
 
-- `CONTRIBUTING.md`, [template task](docs/ai/task-template.md), [kerangka runbook](docs/runbooks/README.md), dan [template ADR](design/adr/ADR-0000-template.md).
+- `CONTRIBUTING.md`, [template task](docs/ai/task-template.md), kerangka runbook (dihapus kemudian karena folder kosong), dan [template ADR](design/adr/ADR-0000-template.md).
 
 ### Added (agent planning)
 
