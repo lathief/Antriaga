@@ -43,7 +43,8 @@ Keputusan teknis lengkap tetap berada di [blueprint §23](../../SYSTEM_DESIGN.md
 | Tes pertama Task 4 adalah spike pembuktian MySQL (lock wait, batas lease, `UTC_TIMESTAMP(3)` setelah lock) | Inti desain lease dibuktikan sebelum worker ditulis. Blueprint diperbarui bila hasil berbeda | [Task 4](implementation-plan.md) |
 | Definisi selesai portofolio adalah M1 sampai M3 plus deliverable a, b, dan c. M4 opsional | Proyek selesai dan dapat dibuktikan lebih bernilai daripada cakupan lebar | [Prioritas portofolio](implementation-plan.md#prioritas-portofolio) |
 | Jeda dokumen sampai Task 2 sampai 10 selesai, dan satu sumber kebenaran per topik | Mengurangi rasio dokumen terhadap kode dan inkonsistensi antar berkas | [CONTRIBUTING](../../CONTRIBUTING.md) |
-| Bagian 31 sampai 34 blueprint diringkas dan kerangka `docs/runbooks/` dihapus | Fitur P1/P2 belum dibangun. Runbook ditulis dari insiden nyata | Blueprint §§31–34 |
+| Kerangka `docs/runbooks/` dihapus. Bagian 31 sampai 34 blueprint tetap utuh (SQL `job_events`, contoh payload requeue, dan query insiden dipertahankan) | Runbook ditulis dari insiden nyata. Detail desain P1/P2 tidak hilang dari repositori | Blueprint §§31–34 |
+| Template task dan format handoff punya satu sumber (`task-template.md` dan `worklog.md`). `development-workflow.md` hanya menaut | Satu sumber kebenaran per topik | [development-workflow](development-workflow.md) |
 | Varian antrean MySQL saja wajib diukur sebagai pembanding | Alasan memilih Redis Streams harus dibuktikan dengan angka | [ADR-0001](../../design/adr/ADR-0001-redis-streams-dengan-mysql-outbox.md) |
 
 Untuk entri baru, catat keputusan, alasan, konsekuensi untuk API/schema/tes, dan rujukan ke perubahan. Bukti eksekusi per tugas masuk ke [worklog](worklog.md).

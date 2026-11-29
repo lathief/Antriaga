@@ -8,7 +8,7 @@ Aturan agen ada di [AGENTS.md](../../AGENTS.md). Bukti kerja dicatat di [worklog
 
 ## 36. AI-Assisted Development / Vibe Coding: Operating Model (P0 untuk proses kerja)
 
-Bagian 36–44 adalah **notes operasional untuk AI coding agent** (ChatGPT/Codex, Claude Code, Cursor, Copilot, atau agent lain). *Vibe coding* pada sistem antrean terdistribusi harus tetap **spec-driven, reviewable, dan test-driven**. Kemudahan membuat kode tidak boleh mengorbankan invariants pada Bagian 6–9, 16, 27–30.
+Bagian 36–38 dan 42–44 adalah **notes operasional untuk AI coding agent** (ChatGPT/Codex, Claude Code, Cursor, Copilot, atau agent lain). *Vibe coding* pada sistem antrean terdistribusi harus tetap **spec-driven, reviewable, dan test-driven**. Kemudahan membuat kode tidak boleh mengorbankan invariants pada Bagian 6–9, 16, 27–30.
 
 ### 36.1 Urutan sumber kebenaran
 
@@ -18,7 +18,7 @@ Saat agent mendapat instruksi yang bertentangan, gunakan urutan ini:
 2. **Keputusan arsitektur yang disetujui** dalam dokumen v4 + ADR aktif.
 3. **Keadaan nyata repository saat itu**: file, modul, migration yang sudah diterapkan, kontrak test yang sudah dipertahankan. Bila berbeda dengan desain, **laporkan discrepancy**; jangan diam-diam menimpa.
 4. **`AGENTS.md` repository** dan checklist milestone/issue.
-5. **Community Agent Skills**: saran proses/idiom, bukan izin mengganti teknologi atau semantik job.
+5. **Skill atau alat bantu eksternal** (jika dipakai): saran proses/idiom, bukan izin mengganti teknologi atau semantik job.
 6. Asumsi agent. Jika asumsi berdampak pada correctness/security, tulis dulu dalam plan dan minta keputusan sebelum perubahan besar.
 
 ### 36.2 Batas implementasi yang tidak boleh dilompati
@@ -29,7 +29,7 @@ Saat agent mendapat instruksi yang bertentangan, gunakan urutan ini:
 | Mengganti Redis Streams menjadi Redis Lists/ PubSub | Hilang consumer-group dan PEL recovery | Ikuti §8 dan §9 |
 | Meng-ACK Redis sebelum commit DB yang memastikan state aman | Berpotensi kehilangan job | Unit/integration test urutan commit → ACK |
 | Mengklaim exactly-once | Bertentangan dengan model delivery | Dokumentasikan at-least-once + idempotency |
-| Membuat custom arbitrary executor / URL bebas | Scope dan permukaan serangan meningkat | Hanya 4 job type dan target mock server-configured |
+| Membuat custom arbitrary executor / URL bebas | Scope dan permukaan serangan meningkat | Hanya job type terdaftar (4 pada kontrak MVP, dikerjakan bertahap) dan target mock server-configured |
 | Menyimpan plaintext API key | Credential leakage | HMAC/key digest + secret shown once (§27) |
 | Membuat giant diff lintas 15 package untuk perubahan kecil | Sulit dibuktikan benar | Vertical slice dengan acceptance test |
 | Menambahkan library tanpa alasan/versi | Dependency & security drift | Jelaskan tradeoff, pin version, update `go.mod` |
@@ -60,6 +60,9 @@ Saat agent mendapat instruksi yang bertentangan, gunakan urutan ini:
 | `docs/ai/task-template.md` | Template ticket/prompt per vertical slice | Saat format tugas berubah |
 | `docs/ai/worklog.md` | Progress dan verifikasi aktual, bukan klaim | Di akhir setiap task |
 | `docs/ai/decisions.md` | Ringkasan keputusan yang belum jadi ADR | Saat keputusan dibuat |
+| `docs/ai/implementation-plan.md` | Urutan task dan kriteria selesai (M1 dan deliverable portofolio) | Saat cakupan atau urutan berubah |
+| `docs/ai/verification.md` | Matriks kegagalan dan bukti lulus | Saat jalur verifikasi berubah |
+| `CONTRIBUTING.md` | Alur kontribusi dan aturan dokumentasi | Saat proses kontribusi berubah |
 | `.github/workflows/ci.yml` | Gates otomatis untuk membuktikan perubahan | Bersamaan dengan perubahan commands |
 
 ### 37.2 Isi `AGENTS.md` yang disarankan
@@ -77,19 +80,7 @@ Gunakan file pendamping `AGENTS.md` untuk isi lengkap. Minimal wajib mencakup:
 
 ### 37.3 Template task singkat (`docs/ai/task-template.md`)
 
-```markdown
-# Task: <nama spesifik>
-- Milestone / issue: <M1/M2/M3/M4, ticket>
-- Goal: <satu perilaku yang harus bekerja>
-- Referensi desain: <§X.Y, §Z>
-- In scope: <file/package>
-- Out of scope: <jelas>
-- Invariants: <DB commit, idempotency, auth, dll>
-- Acceptance tests: <nama test, edge cases>
-- Migration/API/Swagger impact: <none / rincian>
-- Verification commands: <perintah konkret>
-- Risk and rollback: <singkat>
-```
+Template ada di [task-template.md](task-template.md). Itu sumber tunggal, tidak diduplikasi di sini.
 
 ---
 
@@ -131,6 +122,8 @@ Docs changes: <Swagger, README, ADR, runbook>
 Open issues: <risiko/assumptions>
 Next task: <satu langkah konkret>
 ```
+
+Kontrak ini untuk laporan akhir di chat atau PR. Catatan permanen memakai format di [worklog.md](worklog.md).
 
 ---
 
@@ -187,72 +180,43 @@ swag-gen:
 swag-check: swag-gen
 	git diff --exit-code -- docs/
 build:
-	go build ./cmd/...
+	go build -trimpath ./cmd/...
 verify: fmt-check vet test build
 ```
 
-Perhatikan: target `fmt-check` memakai `find` POSIX, dan `make` biasanya tidak terpasang di Windows. Sediakan `scripts/check.ps1` yang menjalankan `gofmt -l`, `go vet`, `go test`, dan `go build`. CI Linux memakai target Makefile di atas. `go test -race` di Windows membutuhkan `CGO_ENABLED=1` dan kompiler C (mis. MinGW-w64). Jika tidak tersedia, catat gerbang race sebagai NOT RUN lokal dan jalankan di CI. `test-integration` butuh tag/path nyata, Docker/Testcontainers, dan migrasi test. `swag-check` hanya valid jika CLI Swaggo sudah **dipin** dan generated docs dikomit. Atur error handling Makefile ketika folder `examples` belum tersedia saat Milestone 1.
+Perhatikan: target `fmt-check` memakai `find` POSIX, dan `make` biasanya tidak terpasang di Windows. Sediakan `scripts/check.ps1` yang menjalankan `gofmt -l`, `go vet`, `go test`, dan `go build`. CI Linux memakai target Makefile di atas. `go test -race` di Windows membutuhkan `CGO_ENABLED=1` dan kompiler C (mis. MinGW-w64). Jika tidak tersedia, catat gerbang race sebagai NOT RUN lokal dan jalankan di CI. `test-integration` butuh tag/path nyata, Docker/Testcontainers, dan migrasi test. `swag-check` hanya valid jika CLI Swaggo sudah **dipin** dan generated docs dikomit. Atur error handling Makefile ketika folder `examples` belum tersedia saat Milestone 1. CI memisahkan job cepat (fmt, vet, unit test) dari job lambat (integrasi Testcontainers, `-race`) dan memakai cache modul Go.
 
 ### 42.4 Gate penutupan milestone
 
 | Milestone | Blocker untuk dinyatakan selesai |
 |---|---|
-| M1 | Auth + owner scope; migrations & UoW; create/list/get; Swagger sinkron; rollback test |
+| M1 | Spike pembuktian MySQL (lock wait dan batas lease) lulus atau blueprint diperbarui; auth + owner scope; migrations & UoW; create/list/get; Swagger sinkron; rollback test |
 | M2 | Actual consumer groups; bounded worker concurrency; outbox publish; success/dead E2E |
-| M3 | Retry & scheduler; worker lease & recovery races; duplicate/ACK/crash E2E |
-| M4 | Report output, dashboards/metrics, runbooks minimum, demo reproducible, release/security review |
+| M3 | Retry & scheduler; worker lease & recovery races; duplicate/ACK/crash E2E; demo crash dan hasil ukur dicatat (deliverable a dan b) |
+| M4 (opsional untuk definisi selesai portofolio) | Report output, dashboards/metrics, runbooks minimum, demo reproducible, release/security review |
 
 **Stop condition:** jika test failure membuktikan job loss, double capture, cross-client data leak, plaintext secret, atau stale lease menimpa active job, jangan lanjut ke milestone berikutnya sebelum dibuat reproduksi dan perbaikan diverifikasi.
 
 ---
 
-## 43. Implementation Backlog yang Cocok untuk Agent (Contoh Awal)
+## 43. Implementation Backlog yang Cocok untuk Agent
 
-Untuk menjaga momentum tanpa membangun terlalu banyak sekaligus, mulailah dari task berikut:
+Urutan task Milestone 1 ditulis di [rencana implementasi](implementation-plan.md) (Task 1 sampai 10). Daftar di bawah hanya urutan setelah M1. Pecah menjadi kartu bernomor saat M1 selesai.
 
 | Urutan | Task | Acceptance minimum | Referensi |
-|---:|---|---|---|
-| 1 | Scaffold Go module, `cmd/*`, config, manual DI, `slog` JSON, CI skeleton | `go build ./cmd/...`, unit logger/redaction | §3–5, §16 |
-| 2 | Domain Client, ApiKey, Job, JobStatus, payload versioning | State + validation tests, no infrastructure imports | §6, §27, §30 |
-| 3 | Versioned SQL migrations `clients`, `api_keys`, `jobs`, `attempts`, `outbox` | MySQL Testcontainers migration smoke/rollback policy | §7, §27 |
-| 4 | Admin create client & issue key (crypto/rand + HMAC) | Key shown only once, digest persisted; negative tests | §27 |
-| 5 | Principal extraction, scope middleware, ownership | Invalid/revoked key denied; cross-client job `404` | §12, §27 |
-| 6 | `CreateJob` application service + MySQL UoW | Job+outbox atomic, scoped idempotency, rollback test | §9.1, §11 |
-| 7 | Fiber HTTP POST/GET/LIST + Swaggo | Validation, response contract, regenerated docs, HTTP tests | §12–14 |
-| 8 | Redis Streams adapter + dispatcher only | `XADD` after commit, idempotent republish test | §8, §9.1 |
-| 9 | Worker claim/finalize + registry + mock webhook | conditional claim, ack ordering, negative tests | §9.2, §10 |
-| 10 | Scheduler, retry, crash recovery in separate PRs | fault injection and lease race matrix | §9.3–9.6, §29 |
+|---|---|---|---|
+| M2-1 | Redis Streams adapter + dispatcher (loop di proses `maintenance`) | `XADD` setelah commit, idempotent republish test | §8, §9.1 |
+| M2-2 | Worker claim/finalize + registry + mock webhook dan mock mailer | conditional claim, ack ordering, negative tests | §9.2, §10 |
+| M3-1 | Scheduler dan retry (loop `maintenance`) | satu generation baru saat due, backoff dengan jitter terkontrol | §9.3, §9.4 |
+| M3-2 | Reaper dan crash recovery, dalam PR terpisah | fault injection dan matriks lease race | §9.5, §9.6, §29 |
+| M3-3 | Demo crash, load generator, dan hasil ukur | keluaran nyata dicatat di worklog | [Deliverable a dan b](implementation-plan.md#deliverable-portofolio-direncanakan) |
 
-**Catatan dependency:** urutan di atas adalah backlog awal. Bila `go build ./cmd/...` belum bisa lewat karena entrypoints belum dibuat, tulis skeleton minimal dulu, jangan menandai gate PASS secara palsu. Pengujian payment dan MinIO mengikuti milestone dalam §21, bukan blocker untuk ticket scaffolding.
+**Catatan dependency:** bila `go build ./cmd/...` belum bisa lewat karena entrypoints belum dibuat, tulis skeleton minimal dulu, jangan menandai gate PASS secara palsu. Pengujian payment dan MinIO ditunda (lihat [backlog](../post-mvp.md)) dan bukan blocker untuk ticket scaffolding.
 
 ---
 
 ## 44. Session Handoff dan Review Akhir (V4)
 
-Simpan ringkasan singkat sebagai konteks untuk agent berikutnya. Contoh *format*, bukan status implementasi nyata:
+Catatan handoff untuk agent berikutnya memakai format di [worklog.md](worklog.md) (bagian "Format entri"). Itu sumber tunggal, tidak diduplikasi di sini. Isinya bukan status implementasi sampai diisi dari keluaran perintah nyata.
 
-```markdown
-# AI Worklog — Antriaga
-Updated: <UTC timestamp>
-Milestone: <1–4>
-Task: <satu target>
-
-## Implemented
-- <verified behavior>
-
-## Files changed
-- <real path>: <purpose>
-
-## Verification evidence
-- `go test ./... -count=1`: <PASS/FAIL/NOT RUN>
-- `go test -race ./...`: <PASS/FAIL/NOT RUN>
-- Integration/Testcontainers: <PASS/FAIL/NOT RUN and reason>
-
-## Decisions and risks
-- <ADR or unresolved issue>
-
-## Next smallest task
-- <exact behavior + expected tests>
-```
-
-**Quality statement:** Skill repository eksternal dapat membantu menulis kode lebih idiomatik, tetapi **tidak membuktikan** Antriaga fault-tolerant. Klaim reliability baru sah setelah fault-injection E2E, concurrent races, log/metrics, dan idempotency diukur dengan hasil nyata. V4 menambahkan proses untuk mencapai bukti tersebut tanpa memperluas scope teknis v3.
+**Quality statement:** Alat bantu eksternal (AI atau skill) dapat membantu menulis kode lebih idiomatik, tetapi **tidak membuktikan** Antriaga fault-tolerant. Klaim reliability baru sah setelah fault-injection E2E, concurrent races, log/metrics, dan idempotency diukur dengan hasil nyata. V4 menambahkan proses untuk mencapai bukti tersebut tanpa memperluas scope teknis v3.

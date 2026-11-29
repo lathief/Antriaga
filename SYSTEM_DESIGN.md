@@ -2886,11 +2886,37 @@ type HandlerKey struct {
 
 ## 31. Dead Job Management dan Manual Requeue (P1)
 
-MVP menyimpan state `dead` dan riwayat `job_attempts`. Istilah *dead-letter* di Antriaga berarti **terminal state durable di MySQL**, bukan stream Redis terpisah.
+MVP tetap menyimpan `dead` + riwayat `job_attempts`; versi P1 menambahkan operasi remediation yang aman. Istilah *dead-letter* di Antriaga merujuk pada **terminal state durable di MySQL** (dan opsional dead-letter stream fase lanjutan), bukan klaim bahwa Redis otomatis memindahkan dead jobs ke queue terpisah.
 
-Requeue manual (P1) memakai `POST /api/v1/jobs/:id/requeue` dengan scope `jobs:requeue`, owner-check (lintas client `404`), `reason` wajib yang disanitasi, rate limit, dan audit. Rekomendasi: buat **job baru dengan `source_job_id`** sehingga histori job asli immutable dan `attempt_number` tidak bentrok. Ini memerlukan migrasi P1 (`jobs.source_job_id` atau tabel `job_requeues`) yang belum ada di migrasi MVP. Idempotensi lewat `Requeue-Request-ID` agar klik ganda tidak membuat dua job. Periksa side effect eksternal yang mungkin sudah terjadi (terutama payment) sebelum operator melanjutkan. Jangan mencampur model job baru dengan reaktivasi ID lama tanpa ADR.
+### 31.1 API dan safeguards
 
-Tes minimum: job `dead` tidak di-requeue otomatis. Requeue membuat satu job baru tertaut ke asal beserta outbox atomik. Dua command identik menghasilkan satu job. Scope, owner, dan `allowed_job_types` tetap diperiksa. Job ID baru tidak boleh menghasilkan capture kedua (idempotensi downstream per client dan payment ID).
+| API | Scope | Semantik |
+|---|---|---|
+| `GET /api/v1/jobs?status=dead` | `jobs:read` | Daftar dead jobs **client tersebut** |
+| `GET /api/v1/jobs/:id/attempts` | `jobs:read` | Riwayat error_code dan attempt, redacted |
+| `GET /api/v1/jobs/:id/events` (P2) | `jobs:read` | Timeline durable, jika fitur aktif |
+| `POST /api/v1/jobs/:id/requeue` | `jobs:requeue` | Command eksplisit, audit wajib, hanya owner |
+
+Payload operator (contoh kontrak fase P1):
+
+```json
+{
+  "reason": "downstream recovered; approved by oncall",
+  "reset_attempts": true
+}
+```
+
+`reason` wajib, dibatasi panjang, disanitasi, dan tidak berisi credential. `reset_attempts` hanya diizinkan dengan scope/role khusus atau kebijakan server; untuk meminimalkan kompleksitas, **rekomendasi** buat **job baru dengan `source_job_id`** untuk manual requeue, karena histori job asli tetap immutable dan attempt_number tidak bentrok. Jika memilih reaktivasi ID lama, wajib reset attempts dengan audit trail dan mekanisme fencing yang benar; **jangan** mencampurkan kedua model tanpa ADR.
+
+Implementasi pilihan **job baru** memerlukan migration P1 untuk `jobs.source_job_id CHAR(36) NULL` dengan FK/index yang sesuai, atau link table `job_requeues(source_job_id,new_job_id,operation_id,reason,actor_id,created_at)`; desain ini belum menjadi bagian dari migration MVP. Idempotency manual requeue perlu `Requeue-Request-ID` atau dedicated operation idempotency agar double-click tidak membuat dua job requeue. Periksa side effect eksternal yang mungkin terjadi sebelum gagal, terutama payment, sebelum mengizinkan operator melanjutkan. Rate-limit requeue dan minta alasan operator. `404` tetap digunakan untuk cross-client access.
+
+### 31.2 Unit/integration tests
+
+- `dead` akibat invalid payload tidak otomatis di-requeue oleh system scheduler.
+- Requeue berhasil → job baru berlink `source_job_id`, outbox atomik, audit event durable.
+- Dua command requeue identik → hanya satu job baru.
+- Manual requeue tidak melewati `allowed_job_types`, scope, dan owner check.
+- Side effect idempotency tetap sama atau berbeda **sesuai kontrak bisnis**; untuk payment, jangan menghasilkan second capture karena membuat job ID baru.
 
 ---
 
@@ -2909,7 +2935,13 @@ Retensi adalah **kebijakan operasional terukur**, bukan sekadar menjalankan `DEL
 | Redis Stream | Trim hanya eligible acked/settled messages | Baseline Redis 7 memiliki batasan API trim |
 | MinIO report output | Ikuti retensi job dan kebijakan object orphan | Pertahankan hasil yang masih direferensikan. Bersihkan percobaan yang kalah hanya setelah attempt berhenti dan hasil commit terverifikasi |
 
-**Cleanup MySQL (loop di proses `maintenance`, atau cron terkontrol):** proses batch kecil (100–500) job terminal yang melewati cutoff, bukan yang sedang ditahan. Hapus `job_attempts` dan `outbox_events` sebelum `jobs` induk dalam transaksi pendek. Tunda purge job dan outbox selama masih dibutuhkan untuk membuktikan settlement entry Redis. Throttle per batch dan catat jumlah baris yang dihapus. Partitioning dan archiving dievaluasi terpisah.
+**MySQL cleanup worker (`cmd/maintenance` atau cron terkontrol):**
+
+1. Cari terminal jobs yang melewati cutoff dalam batch kecil (misalnya 100–500) dengan index; hanya `completed/dead/cancelled` dan bukan legal/operational hold.
+2. Pilih retention class, archive ke storage yang sesuai bila diwajibkan, catat proof/metrics.
+3. Dalam transaction pendek, hapus dependents (`job_events` jika ada, `job_attempts`, `outbox_events`) lalu parent `jobs` dengan FK tetap konsisten. Tunda purge parent dan data outbox jika state tersebut masih dibutuhkan untuk membuktikan settlement entry Redis. Pada jalur baseline, selesaikan trim yang aman dan verifikasi referensi stream sudah hilang sebelum menghapus bukti durable terkait.
+4. Throttle per batch untuk menekan lock, replication lag, dan I/O; catat rows deleted, oldest age, failures.
+5. Untuk data MySQL yang besar, evaluasi partitioning/archiving secara terpisah dengan pengujian FK dan query pattern.
 
 **Redis 7 baseline:** trim hanya prefix berurutan yang terbukti aman, dengan scan batch terbatas. Ambil `last-delivered-id` dari `XINFO GROUPS` dan ID pending tertua dari `XPENDING` untuk setiap consumer group yang diharapkan. Kandidat harus berada pada atau sebelum posisi delivery semua group, sebelum ID pending tertua jika ada, melewati batas umur, dan sudah settled menurut MySQL sesuai §8.4. PEL kosong tetap memerlukan pemeriksaan posisi delivery. Pertahankan entry dengan envelope atau state durable yang belum bisa dibuktikan.
 
@@ -2919,13 +2951,11 @@ Pilih threshold `MINID` sehingga hanya ID yang lebih kecil dari batas aman terha
 
 ---
 
----
-
 ## 33. Operational Runbooks, Incident Response, dan SLO (P1)
 
-Runbook ditulis di `docs/runbooks/` setelah ada insiden nyata dari demo. Folder dibuat saat runbook pertama ditulis, bukan sebelumnya. Format: gejala → pemeriksaan → tindakan aman → validasi pemulihan → eskalasi. Jangan menjalankan `XACK`, `XDEL`, `DELETE`, atau mengubah status manual tanpa memastikan invarian MySQL dan mencatat tindakan operator. Diagnosis read-only awal (query MySQL dan perintah Redis) ada di [pemecahan masalah](docs/operations/troubleshooting.md).
+Sediakan `docs/runbooks/*.md` berisi **symptom → pemeriksaan → tindakan aman → validasi pemulihan → eskalasi**. Jangan menjalankan `XACK`, `XDEL`, `DELETE`, atau perubahan status manual tanpa memastikan invariant MySQL dan mencatat incident/operator action. Perintah berikut read-only untuk diagnosis awal. Folder `docs/runbooks/` dibuat saat runbook pertama ditulis, setelah ada insiden nyata dari demo.
 
-### 33.1 Insiden yang dicakup
+### 33.1 Kumpulan runbook
 
 | Insiden | Sinyal | Diagnosa aman | Tindakan awal |
 |---|---|---|---|
@@ -2933,20 +2963,104 @@ Runbook ditulis di `docs/runbooks/` setelah ada insiden nyata dari demo. Folder 
 | Worker mati/terjebak | active workers turun, oldest queued naik | worker logs, lease expiry, `XPENDING` | Investigasi koneksi/CPU, restart worker sehat, pantau reaper |
 | Banyak `dead` | `dead_rate` tinggi | group by `error_code`, job type, provider status | Perbaiki upstream/konfigurasi; jangan mass-requeue blind |
 | MySQL gagal | `db.commit_failed` meningkat, API 503 | DB health, connection saturation, slow query | Pulihkan DB; jangan ACK pesan yang belum commit |
-| Outbox backlog | oldest pending tinggi | batch dispatcher, per-job error_code, Redis health | Scale dispatcher dengan claim lock aman, revisi concurrency |
+| Outbox backlog | oldest pending tinggi | batch dispatcher, per-job error_code, Redis health | Tambah instance `maintenance` (claim memakai `SKIP LOCKED` dan token lease), revisi concurrency |
 | Lease loss berulang | `worker.lease_lost_total` tinggi | heartbeat RTT, GC pauses, handler timeout, DB contention | Tune timeout/lease dan sembuhkan bottleneck sebelum reclaim |
 | Disk tinggi | MySQL/Redis/log volume naik | retention dashboard, PEL, table sizes | Jalankan cleanup aman/archival, jangan trim pending data |
 | API key diduga bocor | auth errors aneh/usage spike | `api_key_id`, client, IP/rate (sesuai privasi) | Revoke key, issue new key, evaluasi jobs yang diterima, audit |
 
+### 33.2 Query read-only untuk incident
+
+```sql
+SELECT client_id, queue, status, COUNT(*) AS total
+FROM jobs
+GROUP BY client_id, queue, status
+ORDER BY total DESC
+LIMIT 50;
+
+SELECT id, job_id, enqueue_seq, status, publish_attempts, available_at
+FROM outbox_events
+WHERE status IN ('pending', 'publishing')
+ORDER BY available_at ASC
+LIMIT 50;
+
+SELECT id, client_id, type, attempts, max_attempts,
+       lease_owner, lease_expires_at, last_error_code
+FROM jobs
+WHERE status = 'processing' AND lease_expires_at <= UTC_TIMESTAMP(3)
+ORDER BY lease_expires_at
+LIMIT 50;
+```
+
+```bash
+# Read-only diagnosis pada lingkungan lokal; jangan masukkan password ke command history.
+redis-cli XPENDING antriaga:queue:email antriaga-workers
+redis-cli XINFO GROUPS antriaga:queue:email
+```
+
 **Contoh SLO awal** (dibuat sebagai target sebelum diukur, bukan klaim telah tercapai): 99.9% job yang *diterima* mencapai terminal state dalam jendela sesuai tipe job bila downstream sehat; P95 queue waiting age di bawah target per queue; zero accepted-job loss setelah restart yang diuji. Pisahkan SLO internal Antriaga dari availability external mock/provider. Definisikan error budget & alert window berdasarkan beban nyata.
+
+Runbook mencatat owner, revisi, link dashboard, dan langkah verifikasi bahwa `outbox_pending`, queue oldest wait, serta lease expired telah turun setelah perbaikan.
 
 ---
 
 ## 34. Durable Job Event Timeline (P2 / setelah MVP)
 
-`slog` tidak transaksional dan retensinya bergantung pada log collector. Timeline yang dapat di-query secara konsisten memerlukan tabel `job_events` yang ditulis **dalam transaksi yang sama** dengan perubahan state (claim, finalisasi, release, recovery), tidak pernah dari log sebelum commit. Kolom minimum: `job_id`, `client_id`, `event_type`, `attempt_number`, `from_status`, `to_status`, `actor_type`, `occurred_at`, dan `metadata` JSON allowlisted tanpa payload, secret, atau PII. Endpoint `GET /api/v1/jobs/:id/events` memakai scope `jobs:read`, owner-check (`404` lintas client), dan paginasi. Skema SQL dan contoh respons ditulis saat fitur dikerjakan, bukan sekarang.
+Structured `slog` menjelaskan runtime, tetapi **tidak transaksional** dan retensinya tergantung log collector. Untuk timeline yang dapat di-query secara konsisten, tambahkan `job_events` sebagai **audit histori perubahan state**. Persist event bersamaan dengan transaksi state di MySQL; jangan menghasilkan durable event `completed` hanya dari output log sebelum commit.
 
-Tes: rollback tidak meninggalkan event sukses, duplicate Redis delivery menghasilkan satu event claim, dan akses lintas client `404`. Jangan membuat event durable untuk `XACK` sukses tanpa transisi state.
+### 34.1 Schema event
+
+```sql
+-- Migration terpisah fase P2, misalnya 000006_create_job_events.up.sql
+CREATE TABLE job_events (
+    id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    job_id CHAR(36) NOT NULL,
+    client_id CHAR(36) NOT NULL,
+    event_type VARCHAR(80) NOT NULL,
+    attempt_number INT NULL,
+    from_status VARCHAR(24) NULL,
+    to_status VARCHAR(24) NULL,
+    actor_type VARCHAR(24) NOT NULL,
+    actor_id VARCHAR(128) NULL,
+    request_id VARCHAR(100) NULL,
+    metadata JSON NULL,
+    occurred_at DATETIME(3) NOT NULL,
+    KEY idx_job_events_job_time (job_id, occurred_at, id),
+    KEY idx_job_events_client_time (client_id, occurred_at),
+    CONSTRAINT fk_job_events_job FOREIGN KEY (job_id) REFERENCES jobs(id),
+    CONSTRAINT fk_job_events_client FOREIGN KEY (client_id) REFERENCES clients(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+```
+
+`metadata` adalah allowlisted ringkasan (`error_code`, `retry_delay_ms`, `stream_id` bila perlu) **tanpa** payload mentah/secret/PII. `event_type` meniru katalog log saat relevan, tetapi event durable adalah *committed transition* bukan setiap debug/heartbeat. `actor_type` misalnya `api`, `worker`, `scheduler`, `reaper`, `operator`. `actor_id` bukan token API key. Gunakan `api_key_id` khusus bila perlu audit tindakan client, dengan kebijakan privasi/retensi yang jelas.
+
+### 34.2 Endpoint dan contoh hasil
+
+```http
+GET /api/v1/jobs/{id}/events?page=1&limit=20
+X-API-Key: <REDACTED>
+```
+
+```json
+{
+  "data": [
+    {"event":"job.accepted","occurred_at":"2026-11-18T05:00:00Z","to_status":"queued"},
+    {"event":"job.claimed","occurred_at":"2026-11-18T05:00:01Z","to_status":"processing","attempt_number":1},
+    {"event":"job.retry_scheduled","occurred_at":"2026-11-18T05:00:02Z","to_status":"retrying","attempt_number":1,"metadata":{"error_code":"UPSTREAM_UNAVAILABLE","retry_delay_ms":5000}},
+    {"event":"job.completed","occurred_at":"2026-11-18T05:00:08Z","to_status":"completed","attempt_number":2}
+  ],
+  "meta":{"page":1,"limit":20,"total":4}
+}
+```
+
+Query **wajib** melakukan owner check `jobs.client_id = principal.ClientID` sebelum mengambil event. `GET /events` memakai scope `jobs:read`. Event bisa dicari dengan `job_id` dan time, tetapi jangan expose dashboard lintas client tanpa auth khusus. Simpan event `job.requeued` bila operator membuat job baru dan tautkan `source_job_id` di metadata/reference yang aman.
+
+### 34.3 Implementasi, storage, dan acceptance
+
+- Pada transaksi `ClaimJob`, `FinishJob`, `DispatchDueJobs`, `RecoverStaleJobs`, tulis 1 row event setelah update state, **sebelum TX commit**.
+- Jangan membuat event durable untuk Redis `XACK` success jika tidak ada DB state transition; cukup `slog`/metrics kecuali membutuhkan operational audit khusus.
+- Paging, retention dan index wajib agar satu job dengan ribuan attempts/events tetap dapat di-query aman.
+- E2E: DB commit rollback → **tidak** ada event sukses; duplicate Redis delivery → hanya satu event committed claim; cross-client events → `404`.
+- Dokumen Swagger menambah DTO `JobEventResponse` **ketika fitur diimplementasikan**, bukan mengiklankan endpoint P2 sebagai MVP.
 
 ---
 
