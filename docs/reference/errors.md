@@ -7,29 +7,32 @@
   "error": {
     "code": "UNSUPPORTED_JOB_TYPE",
     "message": "job type is not supported",
-    "request_id": "req-019a9e11"
+    "request_id": "req-019a9e11",
+    "details": [
+      { "field": "type", "reason": "unsupported job type" }
+    ]
   }
 }
 ```
 
-`request_id` adalah correlation identifier untuk dukungan/debugging; tidak boleh menampilkan API key.
+`request_id` adalah correlation identifier untuk dukungan/debugging; tidak boleh menampilkan API key. Field `details` bersifat opsional (digunakan untuk validasi per field pada `422` dan `400`).
 
 ## Status code
 
-| HTTP | Contoh kode / kondisi | Tindakan client |
+| HTTP | Kode baku / kondisi | Tindakan client |
 |---:|---|---|
-| `400` | Malformed JSON, nama object berulang, atau format field/header invalid | Perbaiki request |
+| `400` | `INVALID_REQUEST` — Malformed JSON, nama object berulang, atau format field/header invalid | Perbaiki request |
 | `401` | `INVALID_API_KEY` | Periksa key, expiry, client status; **jangan** retry tanpa memperbaiki akses |
-| `403` | `INSUFFICIENT_SCOPE` | Minta operator memberikan scope; jangan eskalasi otomatis |
-| `404` | Job tidak ada atau bukan milik client | Verifikasi `job_id`/client; hindari enumeration |
-| `409` | Idempotency conflict / invalid state transition | Pastikan request logical identik untuk key yang sama |
-| `413` | Body melebihi batas | Simpan file besar di object storage, kirim metadata |
-| `422` | Domain validation, jadwal baru yang tidak di masa depan, atau `UNSUPPORTED_PAYLOAD_VERSION` | Perbaiki payload/version |
-| `429` | `RATE_LIMITED` atau `CLIENT_QUEUE_LIMIT_EXCEEDED` | Hormati `Retry-After` bila ada; retry dengan jitter |
-| `500` | Internal error | Retry *submission* secara bounded dengan key idempotency sama |
-| `503` | Dependency outage atau `SYSTEM_BACKPRESSURE` saat job aktif atau backlog outbox mencapai ambang | Retry *submission* secara bounded, jangan buat key baru |
+| `403` | `INSUFFICIENT_SCOPE`, `JOB_TYPE_NOT_ALLOWED` | Minta operator memberikan scope atau izin job type; jangan eskalasi otomatis |
+| `404` | `JOB_NOT_FOUND` — Job tidak ada atau bukan milik client | Verifikasi `job_id`/client; hindari enumeration |
+| `409` | `IDEMPOTENCY_CONFLICT`, `INVALID_STATE_TRANSITION` | Pastikan request logical identik untuk key yang sama |
+| `413` | `PAYLOAD_TOO_LARGE` — Body melebihi batas | Simpan file besar di object storage, kirim metadata |
+| `422` | `VALIDATION_FAILED`, `UNSUPPORTED_JOB_TYPE`, `UNSUPPORTED_PAYLOAD_VERSION` | Perbaiki payload, jadwal, atau version |
+| `429` | `RATE_LIMITED` atau `CLIENT_QUEUE_LIMIT_EXCEEDED` | Hormati `Retry-After` (delta-seconds); retry dengan jitter |
+| `500` | `INTERNAL_ERROR` | Retry *submission* secara bounded dengan key idempotency sama |
+| `503` | `SERVICE_UNAVAILABLE` (dependency/DB auth outage) atau `SYSTEM_BACKPRESSURE` (ambang global) | Hormati `Retry-After` (delta-seconds) bila ada; retry *submission* secara bounded tanpa key baru |
 
-**Catatan:** beberapa error code yang spesifik baru didesain (misalnya `INVALID_API_KEY`, `UNSUPPORTED_PAYLOAD_VERSION`) dan harus dikonfirmasi di generated Swagger setelah implementasi.
+**Catatan:** kode error di atas telah dikunci di blueprint v4.1 dan akan dikonfirmasi kembali terhadap generated Swagger setelah implementasi Task 9.
 
 ## Retry pada *client submission* berbeda dari retry pada *worker execution*
 

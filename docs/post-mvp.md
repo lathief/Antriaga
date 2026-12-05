@@ -4,7 +4,7 @@
 
 ## Kapan backlog bisa dimulai
 
-- Seluruh M1–M4 memenuhi [kriteria blueprint](../SYSTEM_DESIGN.md#22-definition-of-done). Panduan cepat berhasil dari lingkungan bersih dan jalur recovery kritis lulus tes integrasi.
+- Core MVP (M1–M3) memenuhi [definisi selesai portofolio](ai/implementation-plan.md#prioritas-portofolio) dan kriteria relevan pada [blueprint §22](../SYSTEM_DESIGN.md#22-definition-of-done) (M4 untuk `report.generate`/MinIO bersifat opsional). Panduan cepat berhasil dari lingkungan bersih dan jalur recovery kritis lulus tes integrasi.
 - Catat baseline dengan profil beban dan jumlah worker yang jelas. Ukur p95 waktu tunggu job, usia outbox tertua, throughput, dan hasil recovery saat Redis atau worker berhenti. Sepakati target yang sesuai beban, lalu ulangi pengukuran untuk setiap optimasi.
 - Temuan yang masih mengganggu durabilitas, keamanan, atau pemulihan kembali ke backlog MVP. Catat bukti dan blocker di [worklog](ai/worklog.md).
 

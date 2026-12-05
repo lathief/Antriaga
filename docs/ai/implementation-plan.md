@@ -90,7 +90,7 @@ Garis putus-putus adalah tahap setelah Task 10 yang belum dipecah menjadi task b
   - Buat `cmd/api`, `internal/platform/config` (validasi dan pesan teredaksi), `internal/platform/logger` (slog JSON, redaksi, events), middleware request-id dan access log, serta `GET /health/live`.
   - Buat `Makefile`, `scripts/check.ps1`, `.golangci.yml`, `.env.example`, dan `.gitignore` (minimal `.env`, `bin/`, `coverage.out`) sebelum commit kode pertama.
   - Buat `.github/workflows/ci.yml` yang benar-benar berjalan, bukan sekadar skeleton. Mulai dari `gofmt -l`, `go vet`, dan `go test`, lalu tambah `-race`, tes integrasi Testcontainers, dan `swag-check` seiring tersedianya tiap bagian. Tujuannya badge CI hijau di README sebagai bukti kualitas. Jangan menambah badge sebelum workflow pernah lulus di GitHub. Pisahkan job: job cepat (fmt, vet, unit test) pada setiap push, dan job lambat (integrasi Testcontainers, `-race`) dengan cache modul Go. Build memakai `-trimpath`.
-  - Tambahkan `govulncheck` ke workflow. Boleh dimulai sebagai langkah informatif (tidak menggagalkan build) lalu dijadikan gerbang setelah temuan awal ditangani.
+  - Tambahkan `govulncheck` dan secret scanning (`gitleaks`) ke workflow. `govulncheck` boleh dimulai sebagai langkah informatif (tidak menggagalkan build) lalu dijadikan gerbang setelah temuan awal ditangani.
   - Rencana (belum diimplementasikan): setiap proses non-API (`worker` dan `maintenance`) membuka port kecil untuk `/metrics` dan liveness lewat variabel `METRICS_ADDR`. Diimplementasikan seiring tiap proses dibuat, bukan di Task 2.
 - **Tes:** redaksi log, config invalid gagal startup tanpa membocorkan nilai, `app.Test` untuk liveness, korelasi `request_id`, dan tes batas impor (domain/application tanpa Fiber/GORM/go-redis).
 - **Selesai ketika:** `go build ./cmd/...` dan `go test ./...` lulus, dan `/health/live` menjawab 200.
@@ -133,7 +133,7 @@ Garis putus-putus adalah tahap setelah Task 10 yang belum dipecah menjadi task b
 - **Panduan:**
   - Buat `internal/platform/credentials`: 32 byte `crypto/rand`, HMAC-SHA256 dengan pepper dari `AUTH_KEY_PEPPER_B64`, verifikasi `hmac.Equal`.
   - Buat use case administration dan adapter MySQL untuk `clients` dan `api_keys` dengan unit of work.
-  - Buat `cmd/admin`: `clients create/list/disable` dan `keys create/list/rotate/revoke`. Plaintext tampil sekali, dengan opsi `--out-file` berizin 0600.
+  - Buat `cmd/admin`: `clients create/list/disable` (termasuk opsi `--allowed-job-types`; `NULL` = semua job type terdaftar, `[]` = tolak semua, array non-kosong = allowlist) dan `keys create/list/rotate/revoke`. Plaintext tampil sekali, dengan opsi `--out-file` berizin 0600. Aksi CLI dicatat lewat structured JSON log teredaksi pada MVP (`admin_audit_events` di P1).
   - Tolak pepper kosong atau invalid saat startup.
 - **Tes:** 1.000 key unik, hanya digest tersimpan, rotasi dan revokasi, commit gagal tidak mencetak key, dan integrasi MySQL.
 - **Selesai ketika:** `keys create` menampilkan key sekali dan `keys list` hanya menampilkan metadata.
@@ -143,8 +143,8 @@ Garis putus-putus adalah tahap setelah Task 10 yang belum dipecah menjadi task b
 
 - **Tujuan:** semua `/api/v1/*` wajib berkunci dan berscope.
 - **Panduan:**
-  - Buat use case `AuthenticateAPIKey` (validasi bentuk, lookup `key_id`, HMAC, status, expiry, client, dummy compare), principal, serta middleware `auth`, `scope`, dan `rate_limit` (token bucket lokal per client dengan `API_RATE_LIMIT_MAX_CLIENTS`).
-  - Respons: 401 generik, 403 `INSUFFICIENT_SCOPE`, 503 saat DB auth gagal (fail closed), 429 `RATE_LIMITED`.
+  - Buat use case `AuthenticateAPIKey` (validasi bentuk, lookup `key_id`, HMAC, status, expiry, client, dummy compare), principal, serta middleware pre-auth IP rate limit (`API_PREAUTH_RATE_LIMIT_PER_IP_RPS`), `auth`, `scope`, dan `rate_limit` (token bucket lokal per client dengan `API_RATE_LIMIT_MAX_CLIENTS`).
+  - Respons: 401 `INVALID_API_KEY` generik, 403 `INSUFFICIENT_SCOPE`, 503 `SERVICE_UNAVAILABLE` saat DB auth gagal (fail closed), 429 `RATE_LIMITED` (+ `Retry-After` delta-seconds).
 - **Tes:** matriks §27.6 (invalid, typo, missing, revoked, expired, client disabled, scope kurang, header ganda atau terlalu panjang) dan tidak ada secret di log.
 - **Selesai ketika:** endpoint percobaan terproteksi menjawab 401, 403, atau 200 sesuai key dan scope.
 - **Rujukan:** §§12, 27, 28.2.
@@ -153,8 +153,8 @@ Garis putus-putus adalah tahap setelah Task 10 yang belum dipecah menjadi task b
 
 - **Tujuan:** penerimaan job yang atomik dan idempoten.
 - **Panduan:**
-  - Buat use case `CreateJob` dengan dedup `(client_id, idempotency_key)` memakai hash canonical. Hash beda menghasilkan 409. Job type yang diterima mengikuti registry Task 3 (awalnya `email.send` dan `webhook.deliver`).
-  - Buat unit of work di transaksi `READ COMMITTED`: lock client lalu job, kuota `API_MAX_OUTSTANDING_PER_CLIENT` (429), ambang global (503 `SYSTEM_BACKPRESSURE`), lalu insert job dan outbox immediate dengan `available_at` dari `UTC_TIMESTAMP(3)`.
+  - Buat use case `CreateJob` dengan dedup `(client_id, idempotency_key)` memakai hash canonical. Hash beda menghasilkan 409 `IDEMPOTENCY_CONFLICT`. Validasi `client.allowed_job_types` (`403 JOB_TYPE_NOT_ALLOWED`). Job type yang diterima mengikuti registry Task 3 (awalnya `email.send` dan `webhook.deliver`).
+  - Buat unit of work di transaksi `READ COMMITTED`: cek ambang global berbatas (`503 SYSTEM_BACKPRESSURE` + `Retry-After`) **sebelum** mengambil row lock `clients`, lalu lock client → job, cek kuota `API_MAX_OUTSTANDING_PER_CLIENT` (`429 CLIENT_QUEUE_LIMIT_EXCEEDED` + `Retry-After`), lalu insert job dan outbox immediate dengan `available_at` dari `UTC_TIMESTAMP(3)`.
   - Hitungan admisi global dibuat berbatas (mis. `LIMIT n+1` dengan n = ambang, atau setara) agar tidak memindai seluruh job aktif pada tiap submit. Kuota per client sudah terbatas oleh `API_MAX_OUTSTANDING_PER_CLIENT`.
   - Jalur panas (admisi, claim, heartbeat, finalisasi) memakai SQL eksplisit (`database/sql`) supaya urutan lock dan pembacaan `UTC_TIMESTAMP(3)` setelah lock terlihat jelas. GORM hanya untuk CRUD biasa. Catat sebagai keputusan di [decisions](decisions.md).
   - Job `scheduled` disimpan tanpa outbox.
@@ -191,14 +191,14 @@ Garis putus-putus adalah tahap setelah Task 10 yang belum dipecah menjadi task b
   - Buat DTO (`CreateJobRequest`, `JobResponse`, `ErrorResponse`, `AttemptResponse`), handler, router, error mapper (envelope §12.5), dan batas body 256 KiB (413).
   - Endpoint: `POST /jobs` (202), `GET /jobs`, `GET /jobs/:id`, `GET /jobs/:id/attempts`, `/health/ready` (MySQL dan draining, Redis dilaporkan degraded), `/metrics` dasar.
   - Tambah anotasi Swaggo, jalankan `swag init` dengan versi dipin tanpa menghapus Markdown di `docs/`, dan mount `/swagger/*` di balik `ENABLE_SWAGGER`.
-  - **Sebelum menulis handler:** tetapkan bentuk respons untuk `GET /jobs/:id`, `GET /jobs`, dan `GET /jobs/:id/attempts` (nama field, tipe, field yang disembunyikan seperti `lease_token`, `payload`, dan `request_hash`). Catat keputusan di `decisions.md`, lalu tulis DTO dan tes kontraknya.
-  - Tetapkan juga pada langkah yang sama:
-    - Header `Location` (URL job) pada respons `202`.
-    - Status dan penanda replay idempoten (mis. status berbeda atau header khusus) saat `Idempotency-Key` yang sama mengembalikan job lama.
-    - Field `result`, `error_code`, dan `next_run_at` pada respons job, serta nomor attempt dan `error_code` pada respons attempts.
-    - Error validasi `422` per field lewat daftar `details`.
+  - **Kontrak respons yang sudah dikunci (§12.3–§12.5, `decisions.md`):**
+    - Field internal/sensitif (`lease_token`, `payload`, `request_hash`) disembunyikan pada respons `GET /jobs/:id` dan `GET /jobs`.
+    - Header `Location: /api/v1/jobs/<id>` pada `202 Accepted`; replay idempoten tetap `202 Accepted` dengan header `Idempotency-Replayed: true`.
+    - `GET /jobs/:id/attempts` mengembalikan array datar `{"data": [...]}` tanpa paginasi.
+    - Error `422` (dan `400` validasi) memakai field opsional `details: [{"field":"...","reason":"..."}]` dan katalog `error.code` baku §12.5.
+    - `/health/live` (`{"status":"ok"}`) dan `/health/ready` (`{"status":"ok"|"degraded"|"unavailable","dependencies":{"mysql":...,"redis":...}}`).
     - Tidak ada kolom atau field `priority` pada MVP.
-  - Sinkronkan `docs/reference/api.md` dan `errors.md` dengan DTO nyata (termasuk bentuk respons attempts yang final). Hapus kalimat "belum difinalisasi" di `api.md` setelah itu.
+    - Kunci detail nama field tambahan `result`, `error_code`, `next_run_at`, dan item `attempts` pada DTO nyata, lalu sinkronkan `docs/reference/api.md` dan `errors.md` dengan generated Swaggo.
 - **Tes:** `app.Test` per endpoint (status, header, envelope, auth, validasi), `swag-check` (`git diff --exit-code` untuk artefak generated), dan tes batas impor tetap lulus.
 - **Selesai ketika:** `curl` dengan key nyata membuat dan membaca job, dan Swagger UI terbuka secara lokal.
 - **Rujukan:** §§12–14, 45–47.
