@@ -107,7 +107,8 @@ Catat satu entri per pekerjaan. Gunakan ID kartu atau issue, dan sertakan commit
   - Menambah/memperbaiki indeks `jobs` (`idx_jobs_client_queue_status_created` & `idx_jobs_status_id`), `XGROUP DELCONSUMER` di `reaper`, kontrak HMAC `webhook.deliver` v1 (`MOCK_WEBHOOK_SIGNING_SECRET`, `X-Antriaga-Timestamp`, `X-Antriaga-Signature`), dan semantik `allowed_job_types`.
   - Menambah pre-auth per-IP rate limiter (`API_PREAUTH_RATE_LIMIT_PER_IP_RPS=50`), memindahkan cek watermark global sebelum lock baris `clients`, mengunci kontrak HTTP (`Location`, `Idempotency-Replayed: true`, `/attempts` array datar, `422 details`, katalog `error.code` baku, `Retry-After` delta-seconds, `/health/*`), dan mengunci perilaku `payload_version` mismatch di worker (`UNSUPPORTED_PAYLOAD_VERSION_ON_WORKER`).
   - Menyelaraskan `.env.example`, `configuration.md`, dan Compose (`METRICS_ADDR`, `stop_grace_period: 40s`, pool DB per service, Redis `noeviction`, MySQL `UTC` & `READ-COMMITTED`), menambah `gitleaks` di CI, memisahkan metrik M2/M3 vs M4, dan mencatat batasan PII-at-rest/retensi MVP di `security.md`.
-- **Pemeriksaan:** skrip PowerShell memeriksa 262 tautan relatif Markdown lintas repositori: 0 rusak (`LULUS`).
+  - Menambahkan [ADR-0002](../../design/adr/ADR-0002-database-sql-murni-tanpa-gorm.md): menyederhanakan adapter MySQL menjadi `database/sql` murni + `go-sql-driver/mysql` tanpa GORM.
+- **Pemeriksaan:** skrip PowerShell memeriksa 272 tautan relatif Markdown lintas repositori: 0 rusak (`LULUS`).
 - **Belum dijalankan:** lint Markdown dan seluruh tes runtime (belum ada kode Go/migrasi/Compose nyata).
 - **Keputusan:** dicatat di [decisions.md](decisions.md).
 - **Berikutnya:** Task 2 (`ANT-01`) setelah branch `docs/audit-fixes` di-merge, diawali pengecekan lingkungan (`go version` ≥ 1.26, `docker version`, `gcc --version`).

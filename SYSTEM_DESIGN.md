@@ -10,7 +10,7 @@
 | Bahasa | Go (Golang) |
 | HTTP framework | **Fiber v3** |
 | Arsitektur kode | **Clean Architecture** + ports/adapters |
-| Persistence | **MySQL 8.4**, GORM, SQL migrations |
+| Persistence | **MySQL 8.4**, `database/sql` + `go-sql-driver/mysql`, SQL migrations |
 | Message broker | **Redis Streams** (Redis 7+) |
 | Dokumentasi API | **Swaggo** (`swaggo/swag`) + Fiber Swagger UI |
 | Testing | Go `testing`, `testify`, `testcontainers-go`, `go test -race` |
@@ -129,7 +129,7 @@ Angka di atas adalah **konfigurasi awal untuk diuji**, bukan hasil benchmark. Tu
 | HTTP transport | `github.com/gofiber/fiber/v3` | API, middlewares, health checks |
 | Swagger generator | `github.com/swaggo/swag` | Menghasilkan Swagger 2.0 spec dari annotation |
 | Swagger UI | `github.com/gofiber/contrib/v3/swaggo` | Adapter Fiber v3 untuk UI Swaggo |
-| ORM | `gorm.io/gorm` + `gorm.io/driver/mysql` | Hanya di infrastructure |
+| DB driver | `database/sql` + `github.com/go-sql-driver/mysql` | Hanya di infrastructure; tanpa ORM ([ADR-0002](design/adr/ADR-0002-database-sql-murni-tanpa-gorm.md)) |
 | SQL migrations | `golang-migrate/migrate` | Migrasi eksplisit; hindari `AutoMigrate()` di production |
 | Broker client | `github.com/redis/go-redis/v9` | Redis Streams |
 | Database | MySQL 8.4 | InnoDB, transactions, `SKIP LOCKED` |
@@ -222,7 +222,7 @@ flowchart LR
     I[Inbound adapter: Fiber HTTP] --> U[Application: use cases]
     U --> D[Domain: entities + rules]
     U --> P[Ports: contracts]
-    O[Outbound adapters: GORM / Redis / Clock / External Clients] -.implement.-> P
+    O[Outbound adapters: MySQL database/sql / Redis / Clock / External Clients] -.implement.-> P
     B[Bootstrap / DI] --> I
     B --> O
 ```
@@ -232,9 +232,9 @@ Aturan ketergantungan:
 - `domain` hanya menggunakan Go standard library jika memungkinkan.
 - `application` bergantung pada `domain` dan **interfaces/ports**, bukan detail adapter.
 - `adapters/inbound/http` menggunakan Fiber serta memanggil use case.
-- `adapters/outbound/mysql` menggunakan `database/sql` eksplisit pada jalur panas (admission, claim, heartbeat, finalisasi, scheduler, dispatcher, reaper) dan GORM hanya untuk CRUD sederhana; adapter Redis menggunakan go-redis.
+- `adapters/outbound/mysql` menggunakan `database/sql` + `go-sql-driver/mysql` secara seragam tanpa GORM ([ADR-0002](design/adr/ADR-0002-database-sql-murni-tanpa-gorm.md)); adapter Redis menggunakan go-redis.
 - `cmd/*` membangun dependency graph (manual dependency injection).
-- Tidak ada `fiber.Ctx`, `*gorm.DB`, atau `redis.Client` sebagai parameter use case/domain.
+- Tidak ada `fiber.Ctx`, `*sql.DB`, `*sql.Tx`, atau `redis.Client` sebagai parameter use case/domain.
 
 ---
 
@@ -649,19 +649,18 @@ CREATE TABLE outbox_events (
 
 **Outbox status:** `pending -> publishing -> published`. Dispatcher lain dapat mengklaim ulang row `publishing` setelah lease kedaluwarsa. Setiap claim memiliki token baru, dan finalisasi harus membuktikan token serta lease masih aktif (§9.1). Redis mungkin sudah menerima event sebelum dispatcher crash; duplikasi dianggap normal dan ditangani oleh `enqueue_seq` + DB conditional claim.
 
-### 7.5 GORM mapping
+### 7.5 MySQL `database/sql` mapping dan UoW
 
 **Urutan SQL migrations greenfield (v3):** `000001_clients`, `000002_api_keys`, `000003_jobs`, `000004_job_attempts`, `000005_outbox_events`; `000006_job_events` adalah P2. SQL untuk `clients`/`api_keys` dan audit auth ada di §27.2. Jangan langsung menerapkan migrasi ini ke database v2 yang sudah terisi tanpa backfill teruji.
 
-
-- GORM model hanya di `adapters/outbound/mysql/models`.
-- Mapping `JobEntity <-> JobModel` dilakukan di repository adapter, bukan di domain.
-- Map kolom `payload` sebagai string atau bytes yang dikirim driver sebagai teks UTF-8. `datatypes.JSON` boleh dipakai untuk `result`. Validator atau handler yang perlu membaca nilai numerik memakai token mentah atau `json.Number` sesuai schema bisnis.
-- Gunakan `db.WithContext(ctx)` untuk operasi DB.
-- Definisikan batas transaksi di unit-of-work/application service.
+- Seluruh repository MySQL memakai `database/sql` + `github.com/go-sql-driver/mysql` tanpa GORM ([ADR-0002](design/adr/ADR-0002-database-sql-murni-tanpa-gorm.md)).
+- Mapping row SQL ↔ domain entity dilakukan di `adapters/outbound/mysql`, bukan di domain.
+- Bind kolom `payload` sebagai teks UTF-8 mentah tanpa CAST ke `JSON`. Validator atau handler yang perlu membaca nilai numerik memakai token mentah atau `json.Number` sesuai schema bisnis.
+- Gunakan method `*Context` (`QueryContext`, `ExecContext`, `BeginTx`) pada setiap operasi DB.
+- Definisikan batas transaksi dan level isolasi (`sql.LevelReadCommitted`) di unit-of-work/application service.
 - Gunakan `RowsAffected` pada conditional update untuk membuktikan claim berhasil.
 - Untuk scheduled/retry polling, gunakan `SELECT ... FOR UPDATE SKIP LOCKED` di transaksi pendek.
-- Jangan memakai `AutoMigrate()` untuk production schema change; gunakan migration up/down yang ter-review.
+- Seluruh perubahan skema dilakukan lewat SQL migration up/down yang ter-review.
 
 ---
 
@@ -1321,7 +1320,7 @@ go mod init github.com/lathief/Antriaga
 go get github.com/gofiber/fiber/v3
 go get github.com/gofiber/contrib/v3/swaggo
 go get github.com/swaggo/swag
-go get gorm.io/gorm gorm.io/driver/mysql
+go get github.com/go-sql-driver/mysql
 go get github.com/redis/go-redis/v9
 
 go install github.com/swaggo/swag/cmd/swag@v1.16.6
@@ -1458,7 +1457,7 @@ Request ID, structured access logging (event `http.request_completed`), panic re
 | Unit domain | State transitions, retry, validation | None | Banyak, cepat |
 | Unit application | Use cases, transaction boundaries, errors | Fake ports/mock | Banyak, deterministik |
 | HTTP handler | Routing, DTO, errors, Swagger routes | Fiber `app.Test`; fake use cases | Tiap endpoint |
-| Integration | GORM repository, MySQL transactions, Redis group | Testcontainers MySQL/Redis | DB/Redis behavior nyata |
+| Integration | MySQL `database/sql` repository, transactions, Redis group | Testcontainers MySQL/Redis | DB/Redis behavior nyata |
 | End-to-end | API -> outbox -> Redis -> worker -> mock | Docker Compose/Testcontainers | Happy path + failure injection |
 | Performance | 1k–10k jobs, throughput, latency, lag | Separate environment | Baseline terukur |
 
@@ -2307,7 +2306,7 @@ Rekomendasi job CI:
 - Inisialisasi repo, Go modules, config, `slog` JSON factory + redaction, manual DI.
 - Pasang HTTP request-ID/access logging dan event `job.accepted`, `job.rejected`, `db.commit_failed`; test schema/secret redaction.
 - Domain Client/APIKey/Job/Attempt, enums, job registry mapping `(job_type, payload_version)`; client identity dibuat server-side.
-- MySQL migrations `clients`, `api_keys`, `jobs(client_id,payload_version)`, attempts, outbox; adapter MySQL (`database/sql` eksplisit untuk jalur panas, GORM hanya untuk CRUD sederhana), UoW.
+- MySQL migrations `clients`, `api_keys`, `jobs(client_id,payload_version)`, attempts, outbox; adapter MySQL (`database/sql` murni + `go-sql-driver/mysql`), UoW.
 - Admin CLI create/list client dan generate/list/rotate/revoke key (plaintext once); Fiber `X-API-Key` middleware + scope checks + owner scope pada setiap query.
 - `POST /jobs`, `GET /jobs/:id`, `GET /jobs` dengan `client_id` ownership dan idempotency scoped per client.
 - Idempotency create + transactional outbox record.
@@ -2428,7 +2427,7 @@ Perkiraan waktu bergantung pengalaman dan kedalaman test; milestone adalah uruta
 | ADR-007 | Swaggo | Dokumentasi API dari annotations | Output Swagger 2.0, perlu proses regenerate |
 | ADR-008 | Static job types | Aman dan scope MVP terkendali | Tidak support arbitrary custom jobs |
 | ADR-009 | DB lease dengan expiry ketat, token, dan enqueue generation | Waktu MySQL setelah lock membatasi heartbeat/finalisasi. Token dan generation menolak worker/pesan lama | Perlu transaksi singkat dan tes pada batas waktu |
-| ADR-010 | SQL migrations terpisah GORM | Schema changes auditable | Perlu disiplin migrasi |
+| ADR-010 | SQL migrations eksplisit + `database/sql` murni (tanpa GORM) | Schema changes auditable, 1 pola transaksi/lock eksplisit ([ADR-0002](design/adr/ADR-0002-database-sql-murni-tanpa-gorm.md)) | Perlu disiplin migrasi & `Scan` manual |
 | ADR-011 | `log/slog` JSON lifecycle events + `job_id` correlation | Investigasi retry/recovery end-to-end tanpa framework logging tambahan | Perlu event naming, redaction, dan pengendalian volume log |
 | ADR-012 | Admin-generated API keys per client | Isolasi identitas, scoped access, rotasi/revoke tanpa mengganti client | Perlu key lifecycle, HMAC pepper, DB read saat auth |
 | ADR-013 | Bounded worker slots + API admission controls | Tidak over-prefetch Redis atau backlog tanpa batas | Rate limits/capacity perlu tuning |

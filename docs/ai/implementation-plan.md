@@ -156,7 +156,7 @@ Garis putus-putus adalah tahap setelah Task 10 yang belum dipecah menjadi task b
   - Buat use case `CreateJob` dengan dedup `(client_id, idempotency_key)` memakai hash canonical. Hash beda menghasilkan 409 `IDEMPOTENCY_CONFLICT`. Validasi `client.allowed_job_types` (`403 JOB_TYPE_NOT_ALLOWED`). Job type yang diterima mengikuti registry Task 3 (awalnya `email.send` dan `webhook.deliver`).
   - Buat unit of work di transaksi `READ COMMITTED`: cek ambang global berbatas (`503 SYSTEM_BACKPRESSURE` + `Retry-After`) **sebelum** mengambil row lock `clients`, lalu lock client → job, cek kuota `API_MAX_OUTSTANDING_PER_CLIENT` (`429 CLIENT_QUEUE_LIMIT_EXCEEDED` + `Retry-After`), lalu insert job dan outbox immediate dengan `available_at` dari `UTC_TIMESTAMP(3)`.
   - Hitungan admisi global dibuat berbatas (mis. `LIMIT n+1` dengan n = ambang, atau setara) agar tidak memindai seluruh job aktif pada tiap submit. Kuota per client sudah terbatas oleh `API_MAX_OUTSTANDING_PER_CLIENT`.
-  - Jalur panas (admisi, claim, heartbeat, finalisasi) memakai SQL eksplisit (`database/sql`) supaya urutan lock dan pembacaan `UTC_TIMESTAMP(3)` setelah lock terlihat jelas. GORM hanya untuk CRUD biasa. Catat sebagai keputusan di [decisions](decisions.md).
+  - Seluruh repository MySQL memakai `database/sql` murni + `go-sql-driver/mysql` tanpa GORM ([ADR-0002](../../design/adr/ADR-0002-database-sql-murni-tanpa-gorm.md)) supaya satu pola UoW, urutan lock, dan pembacaan `UTC_TIMESTAMP(3)` setelah lock terlihat jelas.
   - Job `scheduled` disimpan tanpa outbox.
   - Tabrakan unique saat serentak: rollback lalu baca pemenang.
   - Log `job.accepted` hanya setelah commit.

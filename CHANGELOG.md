@@ -12,6 +12,7 @@ Catatan ini memuat perubahan dokumen dan kontrak blueprint yang sudah ditulis. E
 - Menambahkan pre-auth per-IP rate limiter (`API_PREAUTH_RATE_LIMIT_PER_IP_RPS=50`) di depan auth middleware dan memindahkan cek watermark global ke sebelum row lock `clients` di `CreateJob`.
 - Mengunci kontrak HTTP sebelum Task 9: header `Location`, `Idempotency-Replayed: true` pada `202`, `/attempts` array datar `{"data":[...]}`, field opsional `details` pada error `422`/`400`, katalog `error.code` baku (menyamakan casing diagram §27.4 dan mengunci auth DB outage ke `503 SERVICE_UNAVAILABLE`), `Retry-After` delta-seconds, serta skema `/health/live` dan `/health/ready`.
 - Menyelaraskan `.env.example`, `configuration.md`, dan Compose blueprint (`METRICS_ADDR`, `WORKER_SHUTDOWN_GRACE`, `stop_grace_period: 40s`, pool DB per service, Redis `--maxmemory-policy noeviction`, MySQL `--default-time-zone=+00:00` & `--transaction-isolation=READ-COMMITTED`), menambah `XGROUP DELCONSUMER` di `reaper`, `gitleaks` di CI, memisahkan metrik wajib M2/M3 vs opsional M4, menghapus sisa referensi `priority` di §24.3, dan mencatat batasan PII-at-rest/retensi MVP di `docs/operations/security.md`.
+- Menambahkan [ADR-0002](design/adr/ADR-0002-database-sql-murni-tanpa-gorm.md): menyederhanakan adapter MySQL menjadi `database/sql` murni + `go-sql-driver/mysql` tanpa GORM.
 
 ### Added (documentation only)
 
