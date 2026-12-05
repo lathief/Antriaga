@@ -1,0 +1,16 @@
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# Build artifacts & coverage
+bin/
+coverage.out
+*.exe
+*.test
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

@@ -113,6 +113,23 @@ Catat satu entri per pekerjaan. Gunakan ID kartu atau issue, dan sertakan commit
 - **Keputusan:** dicatat di [decisions.md](decisions.md).
 - **Berikutnya:** Task 2 (`ANT-01`) setelah branch `docs/audit-fixes` di-merge, diawali pengecekan lingkungan (`go version` ≥ 1.26, `docker version`, `gcc --version`).
 
+## Task 2 (`ANT-01`) — Fondasi Go dan proses API minimal (branch `feat/task-2-go-foundation`)
+
+- **Tanggal dan status:** 5 Desember 2026. Selesai.
+- **Prasyarat lingkungan lokal:** `go1.23.1` (otomatis beralih ke `go1.26.11` lewat `GOTOOLCHAIN=auto` untuk Fiber `v3.1.0`), Docker `29.10.1`, GCC `16.1.0` (MSYS2), Swag `v1.16.4` (akan dipin ke `v1.16.6` di Task 9).
+- **Berkas baru:** `go.mod`, `go.sum`, `.gitignore`, `.env.example`, `.golangci.yml`, `Makefile`, `scripts/check.ps1`, `.github/workflows/ci.yml`, `cmd/api/main.go`, `internal/bootstrap/api.go`, `internal/platform/config/{config,config_test}.go`, `internal/platform/logger/{events,redact,logger,logger_test}.go`, `internal/adapters/inbound/http/{router,router_test}.go`, `internal/adapters/inbound/http/middleware/{request_id,access_log}.go`, `tests/architecture/import_boundary_test.go`.
+- **Perintah & hasil:**
+  - `gofmt -l .`: 0 file tidak terformat (`LULUS`).
+  - `go vet ./...`: `LULUS`.
+  - `go test ./... -count=1`: 4 paket (`http`, `config`, `logger`, `architecture`) `LULUS` (catatan Windows: sesekali muncul `unlinkat *.test.exe` saat Defender memindai file temp).
+  - `go test -race ./... -count=1`: 4 paket `LULUS` (exit code `0`).
+  - `go build -trimpath -o bin/api.exe ./cmd/api`: `LULUS` (exit code `0`).
+  - Smoke test `bin/api.exe` (`GET /health/live`): `200 OK`, `{"status":"ok"}`, header `X-Request-ID` UUIDv7, log JSON `component.started` (`LULUS`).
+- **Pemeriksaan tertunda:** GitHub Actions CI & `golangci-lint`/`govulncheck`/`gitleaks` belum dijalankan di runner GitHub (branch belum di-push).
+- **Keputusan:** `database/sql` murni tanpa GORM ([ADR-0002](../../design/adr/ADR-0002-database-sql-murni-tanpa-gorm.md)); `github.com/gofiber/fiber/v3 v3.1.0` (memerlukan Go ≥ 1.25, berjalan dengan toolchain `go1.26.11`).
+- **Risiko terbuka:** Windows Defender dapat mengunci sementara `*.test.exe` di `%TEMP%` pada `go test` paralel; perlu dipantau saat jumlah paket bertambah.
+- **Tugas berikutnya:** **Task 3 (`ANT-02a`)** — Domain minimum, kontrak `ExecutionError`, registry `email.send` + `webhook.deliver`, dan canonicalizer JSON (§27.7) dengan fixture `docs/examples/idempotency-cases.json`.
+
 ## Format entri
 
 ```text
