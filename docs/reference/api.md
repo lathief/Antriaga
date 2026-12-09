@@ -21,9 +21,11 @@
 
 `GET /api/v1/jobs/:id/events` (P2), `POST /api/v1/jobs/:id/requeue` (P1), cancel dan queue control **tidak termasuk MVP**.
 
-**Catatan rencana (belum diimplementasikan):**
+**Catatan kontrak (direncanakan, dikunci untuk implementasi):**
 - Kolom `priority` **tidak ada** pada skema MVP dan tidak diekspos. Prioritas job belum didukung.
-- Respons `202` direncanakan memuat header `Location` ke job yang dibuat, dan replay idempoten diberi penanda yang membedakannya dari job baru. Bentuk pastinya ditetapkan di Task 9 ([rencana](../ai/implementation-plan.md)) sebelum handler ditulis.
+- Respons `202 Accepted` memuat header `Location: /api/v1/jobs/<id>`. Replay idempoten (`Idempotency-Key` + hash sama) tetap mengembalikan `202 Accepted` dengan header `Location` yang sama dan `Idempotency-Replayed: true`.
+- `client.allowed_job_types`: `NULL` = semua job type terdaftar diizinkan; `[]` = tidak ada yang diizinkan; daftar non-kosong = allowlist (`403 JOB_TYPE_NOT_ALLOWED`).
+- `/health/live` mengembalikan `{"status":"ok"}`. `/health/ready` mengembalikan `{"status":"ok"|"degraded"|"unavailable","dependencies":{"mysql":"ok"|"down","redis":"ok"|"degraded"}}` (`200` saat MySQL siap walau Redis `degraded`, `503` saat MySQL tidak siap atau proses sedang draining).
 
 ## `POST /api/v1/jobs`
 
@@ -63,7 +65,7 @@ HTTP `202` menandakan job dan outbox intent (untuk job langsung) sudah tersimpan
 
 ## `GET /api/v1/jobs/:id`
 
-Mengembalikan satu job **milik client terautentikasi**. Status dapat berupa `scheduled`, `queued`, `processing`, `retrying`, `completed`, atau `dead`. Detail response shape selain field inti di atas masih harus dikunci lewat DTO dan Swaggo implementasi. Unknown ID dan ID milik client lain **sama-sama `404`**.
+Mengembalikan satu job **milik client terautentikasi**. Status dapat berupa `scheduled`, `queued`, `processing`, `retrying`, `completed`, atau `dead`. Field internal/sensitif (`lease_token`, `payload`, `request_hash`) tidak diekspos. Unknown ID dan ID milik client lain **sama-sama `404` (`JOB_NOT_FOUND`)**.
 
 ## `GET /api/v1/jobs`
 
@@ -81,7 +83,7 @@ GET /api/v1/jobs?queue=email&status=dead&page=1&limit=20
 
 ## `GET /api/v1/jobs/:id/attempts`
 
-Membaca histori percobaan eksekusi milik job client tersebut; `attempt_number`, `status`, timestamp, dan redacted error metadata diambil dari `job_attempts`. **Envelope/field respons detail belum difinalisasi di blueprint v4**; definisikan serta tambahkan contoh valid setelah DTO implemented. Client jangan menebak struktur sebelum versi rilis terbit.
+Membaca histori percobaan eksekusi milik job client tersebut; `attempt_number`, `status`, timestamp, dan redacted error metadata diambil dari `job_attempts`. Respons berbentuk array datar `{"data": [...]}` tanpa paginasi (karena `max_attempts <= 10`). Contoh konkret final akan diselaraskan dengan generated Swagger di Task 9.
 
 ## Error response
 

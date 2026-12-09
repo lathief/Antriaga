@@ -98,6 +98,21 @@ Catat satu entri per pekerjaan. Gunakan ID kartu atau issue, dan sertakan commit
 - **Belum dijalankan:** lint Markdown. Tidak ada tes runtime karena belum ada kode. Isi §36.2, §38, dan §42.2 tidak diubah karena sudah sesuai, tetapi belum diuji terhadap kode nyata.
 - **Berikutnya:** Task 2 setelah branch ini di-merge.
 
+## Audit desain pra-implementasi (branch `docs/audit-fixes`)
+
+- **Tanggal dan status:** 5 Desember 2026. Menutup temuan audit desain 5 peran (Principal, Backend, DevOps, CISO, PO) sebelum coding dimulai. Hanya dokumen, tidak ada kode.
+- **Berkas:** `SYSTEM_DESIGN.md`, `AGENTS.md`, `CHANGELOG.md`, `docs/post-mvp.md`, `docs/reference/api.md`, `docs/reference/configuration.md`, `docs/reference/errors.md`, `docs/operations/deployment.md`, `docs/operations/security.md`, `docs/ai/implementation-plan.md`, `docs/ai/decisions.md`, `docs/ai/worklog.md`.
+- **Perubahan utama:**
+  - Menyelaraskan cakupan eksekusi Core MVP (`email.send` & `webhook.deliver` di M1–M3; `payment.capture` opsional; `report.generate`/MinIO di M4 opsional).
+  - Menambah/memperbaiki indeks `jobs` (`idx_jobs_client_queue_status_created` & `idx_jobs_status_id`), `XGROUP DELCONSUMER` di `reaper`, kontrak HMAC `webhook.deliver` v1 (`MOCK_WEBHOOK_SIGNING_SECRET`, `X-Antriaga-Timestamp`, `X-Antriaga-Signature`), dan semantik `allowed_job_types`.
+  - Menambah pre-auth per-IP rate limiter (`API_PREAUTH_RATE_LIMIT_PER_IP_RPS=50`), memindahkan cek watermark global sebelum lock baris `clients`, mengunci kontrak HTTP (`Location`, `Idempotency-Replayed: true`, `/attempts` array datar, `422 details`, katalog `error.code` baku, `Retry-After` delta-seconds, `/health/*`), dan mengunci perilaku `payload_version` mismatch di worker (`UNSUPPORTED_PAYLOAD_VERSION_ON_WORKER`).
+  - Menyelaraskan `.env.example`, `configuration.md`, dan Compose (`METRICS_ADDR`, `stop_grace_period: 40s`, pool DB per service, Redis `noeviction`, MySQL `UTC` & `READ-COMMITTED`), menambah `gitleaks` di CI, memisahkan metrik M2/M3 vs M4, dan mencatat batasan PII-at-rest/retensi MVP di `security.md`.
+  - Menambahkan [ADR-0002](../../design/adr/ADR-0002-database-sql-murni-tanpa-gorm.md): menyederhanakan adapter MySQL menjadi `database/sql` murni + `go-sql-driver/mysql` tanpa GORM.
+- **Pemeriksaan:** skrip PowerShell memeriksa 272 tautan relatif Markdown lintas repositori: 0 rusak (`LULUS`).
+- **Belum dijalankan:** lint Markdown dan seluruh tes runtime (belum ada kode Go/migrasi/Compose nyata).
+- **Keputusan:** dicatat di [decisions.md](decisions.md).
+- **Berikutnya:** Task 2 (`ANT-01`) setelah branch `docs/audit-fixes` di-merge, diawali pengecekan lingkungan (`go version` ≥ 1.26, `docker version`, `gcc --version`).
+
 ## Format entri
 
 ```text

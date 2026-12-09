@@ -18,13 +18,16 @@
 ## Batasan yang aman
 
 - Job payload maksimum awal 256 KiB; file besar disimpan di object storage.
+- Pre-auth rate limit per IP (`API_PREAUTH_RATE_LIMIT_PER_IP_RPS`) diterapkan sebelum auth middleware agar request tanpa key valid tidak membanjiri query `api_keys` di MySQL.
 - Client **tidak** mengirim arbitrary endpoint URL, SQL, script, atau executable code pada MVP.
-- Provider external dipilih dari konfigurasi server dan dipanggil dengan timeout, error classification, serta idempotency jika side effect penting.
+- Provider external dipilih dari konfigurasi server dan dipanggil dengan timeout, error classification, serta idempotency jika side effect penting. Secret signing webhook (`MOCK_WEBHOOK_SIGNING_SECRET`) hanya berada di worker & mock receiver.
 - `payment.capture` hanyalah **mock** dan tidak boleh dipakai untuk menangani dana nyata pada MVP.
 
 ## Logging dan data protection
 
-Jangan menyimpan raw API key, pepper, digest, password, external auth header, payload PII, stack trace rahasia, atau raw SQL exception dalam log. Gunakan field seperti `client_id`, `api_key_id`, `request_id`, `job_id`, `error_code`. Data retention automated adalah **P1**; hingga tersedia, operator harus mengatur backup/akses/retention secara manual.
+Jangan menyimpan raw API key, pepper, digest, password, external auth header, payload PII, stack trace rahasia, atau raw SQL exception dalam log. Gunakan field seperti `client_id`, `api_key_id`, `request_id`, `job_id`, `error_code`.
+
+**Batasan data-at-rest & retensi MVP:** pada MVP, `jobs.payload` (termasuk PII seperti alamat email) tersimpan dalam teks JSON biasa di MySQL (aktifkan enkripsi disk/volume atau TDE pada lingkungan produksi), retensi/cleanup otomatis dan TTL `Idempotency-Key` masih **P1**, dan audit CLI masih berupa structured JSON log (`admin_audit_events` adalah **P1**). Hingga P1 selesai, operator wajib memantau pertumbuhan disk MySQL (client sah pada batas 20 RPS × 256 KiB dapat memenuhi disk bila histori tidak diarsipkan) serta mengatur backup/retensi manual.
 
 ## Tindakan insiden credential bocor
 

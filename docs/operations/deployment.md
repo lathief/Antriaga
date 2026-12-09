@@ -5,9 +5,9 @@
 ## Deployment minimum
 
 - Pisahkan proses `api`, `worker`, dan `maintenance` (scheduler, dispatcher, dan reaper berjalan sebagai tiga loop dalam satu proses) supaya bisa direstart dan diskalakan terpisah.
-- MySQL 8.4 dengan persistent volume, migration versioned, serta backup/recovery teruji.
-- Redis 7+ dengan persistence (mis. AOF) serta network internal; Redis adalah transport dan **bukan source of truth**.
-- MinIO untuk output report dan mock services untuk demo MVP.
+- MySQL 8.4 dengan persistent volume, `--default-time-zone=+00:00`, `--transaction-isolation=READ-COMMITTED`, migration versioned, serta backup/recovery teruji.
+- Redis 7+ dengan persistence (mis. AOF), `--maxmemory-policy noeviction` (agar key stream/PEL tidak ter-evict diam-diam), serta network internal; Redis adalah transport dan **bukan source of truth**.
+- Mock services (`mock-mailer`, `mock-webhook`) untuk Core MVP; MinIO (`report.generate`) dan `mock-payment` bersifat opsional (M4).
 - Reverse proxy TLS, secret manager, internal metrics, access logging teredaksi, healthchecks.
 
 ## Checklist sebelum first deploy

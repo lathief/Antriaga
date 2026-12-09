@@ -4,7 +4,7 @@
 
 ## Objective and scope
 
-Build **Antriaga**, a distributed background job engine using **Go + Fiber v3, Clean Architecture, MySQL 8.4, Redis Streams, and Swaggo**. Prioritize correctness and verifiability over feature count. MVP has only `email.send`, `webhook.deliver`, `payment.capture`, and `report.generate`; targets are server-configured mock services.
+Build **Antriaga**, a distributed background job engine using **Go + Fiber v3, Clean Architecture, MySQL 8.4, Redis Streams, and Swaggo**. Prioritize correctness and verifiability over feature count. Blueprint contracts cover `email.send`, `webhook.deliver`, `payment.capture`, and `report.generate`; **Core MVP execution scope (M1–M3)** is `email.send` and `webhook.deliver` (`payment.capture` mock is optional after core stabilizes; `report.generate` + MinIO are deferred to optional M4). Targets are server-configured mock services.
 
 ## Non-negotiable architecture contracts
 
@@ -18,7 +18,7 @@ Build **Antriaga**, a distributed background job engine using **Go + Fiber v3, C
 8. `payload_version` is separate from Redis message `schema_version`; reject unsupported job type/version.
 9. Domain/application packages must not import Fiber, GORM, go-redis, or external SDKs. Wire adapters in bootstrap / `cmd/*`.
 10. Produce redacted structured `slog` lifecycle events and test no false success log before DB commit.
-11. API submission and local rate limiting work without Redis. MySQL admission counts queued, scheduled, retrying, and processing jobs. Build report keys from trusted client/job/attempt data; only the active lease can publish a result reference.
+11. API submission, pre-auth per-IP rate limiting, and local per-client rate limiting work without Redis. MySQL admission counts queued, scheduled, retrying, and processing jobs. When `report.generate` (M4) is built, construct report keys from trusted client/job/attempt data; only the active lease can publish a result reference.
 12. Keep business payload JSON as validated UTF-8 text and preserve webhook numeric tokens. Scope mock capture idempotency to client and payment ID. Trim Redis only after checking group delivery positions, pending bounds, and durable DB state.
 13. Maintain Swaggo annotations and generated API docs when modifying HTTP contracts.
 14. Do not expand into generic HTTP executors, arbitrary scripts, RabbitMQ, multi-tenant dashboards, or Kubernetes during MVP without an approved ADR.
