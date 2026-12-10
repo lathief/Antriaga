@@ -1,0 +1,21 @@
+CREATE TABLE outbox_events (
+    id CHAR(36) NOT NULL PRIMARY KEY,
+    job_id CHAR(36) NOT NULL,
+    enqueue_seq BIGINT NOT NULL,
+    event_type VARCHAR(40) NOT NULL DEFAULT 'job.ready',
+    status VARCHAR(24) NOT NULL DEFAULT 'pending',
+    available_at DATETIME(3) NOT NULL,
+    published_at DATETIME(3) NULL,
+    published_stream_id VARCHAR(41) CHARACTER SET ascii COLLATE ascii_bin NULL,
+    lease_owner VARCHAR(128) NULL,
+    lease_token CHAR(36) NULL,
+    lease_expires_at DATETIME(3) NULL,
+    publish_attempts INT NOT NULL DEFAULT 0,
+    last_error TEXT NULL,
+    created_at DATETIME(3) NOT NULL,
+    updated_at DATETIME(3) NOT NULL,
+    UNIQUE KEY uq_outbox_job_generation (job_id, enqueue_seq),
+    KEY idx_outbox_due (status, available_at),
+    KEY idx_outbox_expired (status, lease_expires_at),
+    CONSTRAINT fk_outbox_job FOREIGN KEY (job_id) REFERENCES jobs(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
