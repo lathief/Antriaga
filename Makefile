@@ -1,4 +1,4 @@
-.PHONY: fmt vet test test-race test-integration build check up down logs migrate-up migrate-down seed
+.PHONY: fmt vet test test-race test-integration swagger swag-check build check up down logs migrate-up migrate-down seed
 
 COMPOSE := docker compose -f deployments/docker-compose.yml
 
@@ -16,6 +16,12 @@ test-race:
 
 test-integration:
 	go test -tags=integration ./tests/integration/... -v -count=1
+
+swagger:
+	go run github.com/swaggo/swag/cmd/swag@v1.16.6 init -g cmd/api/main.go -d ./ --parseInternal -o ./docs
+
+swag-check: swagger
+	git diff --exit-code docs/docs.go docs/swagger.json docs/swagger.yaml
 
 build:
 	go build -trimpath -o bin/api ./cmd/api

@@ -1,0 +1,404 @@
+basePath: /api/v1
+definitions:
+  dto.AttemptData:
+    properties:
+      attempt_number:
+        example: 1
+        type: integer
+      duration_ms:
+        type: integer
+      error_code:
+        type: string
+      error_message:
+        type: string
+      finished_at:
+        type: string
+      started_at:
+        type: string
+      status:
+        example: completed
+        type: string
+    type: object
+  dto.AttemptListResponse:
+    properties:
+      data:
+        items:
+          $ref: '#/definitions/dto.AttemptData'
+        type: array
+    type: object
+  dto.CreateJobRequest:
+    properties:
+      max_attempts:
+        example: 5
+        type: integer
+      payload:
+        type: object
+      payload_version:
+        example: 1
+        type: integer
+      queue:
+        example: email
+        type: string
+      scheduled_at:
+        example: "2030-01-01T00:00:00Z"
+        type: string
+      type:
+        example: email.send
+        type: string
+    type: object
+  dto.ErrorBody:
+    properties:
+      code:
+        example: UNSUPPORTED_JOB_TYPE
+        type: string
+      details:
+        items:
+          $ref: '#/definitions/dto.ErrorDetail'
+        type: array
+      message:
+        example: job type is not supported
+        type: string
+      request_id:
+        example: req-019a9e11
+        type: string
+    type: object
+  dto.ErrorDetail:
+    properties:
+      field:
+        example: type
+        type: string
+      reason:
+        example: unsupported job type
+        type: string
+    type: object
+  dto.ErrorResponse:
+    properties:
+      error:
+        $ref: '#/definitions/dto.ErrorBody'
+    type: object
+  dto.HealthLiveResponse:
+    properties:
+      status:
+        example: ok
+        type: string
+    type: object
+  dto.HealthReadyDependencies:
+    properties:
+      mysql:
+        example: ok
+        type: string
+      redis:
+        example: ok
+        type: string
+    type: object
+  dto.HealthReadyResponse:
+    properties:
+      dependencies:
+        $ref: '#/definitions/dto.HealthReadyDependencies'
+      status:
+        example: ok
+        type: string
+    type: object
+  dto.JobData:
+    properties:
+      attempts:
+        example: 0
+        type: integer
+      completed_at:
+        type: string
+      created_at:
+        type: string
+      error_code:
+        type: string
+      error_message:
+        type: string
+      id:
+        example: 019a9e11-330b-7e1e-bb8a-119511778801
+        type: string
+      max_attempts:
+        example: 5
+        type: integer
+      next_run_at:
+        type: string
+      payload_version:
+        example: 1
+        type: integer
+      queue:
+        example: email
+        type: string
+      result:
+        type: object
+      scheduled_at:
+        type: string
+      started_at:
+        type: string
+      status:
+        example: queued
+        type: string
+      type:
+        example: email.send
+        type: string
+      updated_at:
+        type: string
+    type: object
+  dto.JobListResponse:
+    properties:
+      data:
+        items:
+          $ref: '#/definitions/dto.JobData'
+        type: array
+      meta:
+        $ref: '#/definitions/dto.PaginationMeta'
+    type: object
+  dto.JobResponse:
+    properties:
+      data:
+        $ref: '#/definitions/dto.JobData'
+    type: object
+  dto.PaginationMeta:
+    properties:
+      limit:
+        example: 20
+        type: integer
+      page:
+        example: 1
+        type: integer
+      total:
+        example: 1
+        type: integer
+    type: object
+info:
+  contact: {}
+  description: Distributed background job processing API.
+  title: Antriaga API
+  version: "1.0"
+paths:
+  /health/live:
+    get:
+      description: Returns 200 OK when the API process is alive (independent of MySQL
+        and Redis).
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/dto.HealthLiveResponse'
+      summary: Liveness probe
+      tags:
+      - Health
+  /health/ready:
+    get:
+      description: Checks MySQL connectivity and shutdown draining state. Redis degradation
+        returns 200 degraded because API submission remains available via MySQL outbox.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/dto.HealthReadyResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/dto.HealthReadyResponse'
+      summary: Readiness probe
+      tags:
+      - Health
+  /jobs:
+    get:
+      description: Lists jobs owned by the authenticated client with whitelisted queue/status
+        filters and pagination.
+      parameters:
+      - description: Queue name filter (email, webhook)
+        in: query
+        name: queue
+        type: string
+      - description: Job status filter
+        in: query
+        name: status
+        type: string
+      - default: 1
+        description: Page number (>= 1)
+        in: query
+        name: page
+        type: integer
+      - default: 20
+        description: Page size (1..100)
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/dto.JobListResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+      security:
+      - ApiKeyAuth: []
+      summary: List client jobs
+      tags:
+      - Jobs
+    post:
+      consumes:
+      - application/json
+      description: Persists an immediate (queued + outbox) or future scheduled job
+        atomically in MySQL. Supports client-scoped Idempotency-Key deduplication.
+      parameters:
+      - description: Optional 1..150 printable ASCII key without spaces (case-sensitive,
+          per client)
+        in: header
+        name: Idempotency-Key
+        type: string
+      - description: Job creation payload
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/dto.CreateJobRequest'
+      produces:
+      - application/json
+      responses:
+        "202":
+          description: Accepted
+          headers:
+            Idempotency-Replayed:
+              description: Present with value 'true' when returning an existing idempotent
+                job
+              type: string
+            Location:
+              description: Relative URL of the created or replayed job (/api/v1/jobs/{id})
+              type: string
+          schema:
+            $ref: '#/definitions/dto.JobResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+      security:
+      - ApiKeyAuth: []
+      summary: Submit a background job
+      tags:
+      - Jobs
+  /jobs/{id}:
+    get:
+      description: Returns a single job owned by the authenticated client. Returns
+        404 for unknown IDs or jobs belonging to another client.
+      parameters:
+      - description: Job ID (UUIDv7)
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/dto.JobResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+      security:
+      - ApiKeyAuth: []
+      summary: Get job details
+      tags:
+      - Jobs
+  /jobs/{id}/attempts:
+    get:
+      description: Returns execution attempts for a job owned by the authenticated
+        client as a flat array.
+      parameters:
+      - description: Job ID (UUIDv7)
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/dto.AttemptListResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+      security:
+      - ApiKeyAuth: []
+      summary: List job execution attempts
+      tags:
+      - Jobs
+schemes:
+- http
+- https
+securityDefinitions:
+  ApiKeyAuth:
+    in: header
+    name: X-API-Key
+    type: apiKey
+swagger: "2.0"

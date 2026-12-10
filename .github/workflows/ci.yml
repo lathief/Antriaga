@@ -41,6 +41,11 @@ jobs:
       - name: Run unit tests
         run: go test ./... -count=1
 
+      - name: Check Swagger docs sync
+        run: |
+          go run github.com/swaggo/swag/cmd/swag@v1.16.6 init -g cmd/api/main.go -d ./ --parseInternal -o ./docs
+          git diff --exit-code docs/docs.go docs/swagger.json docs/swagger.yaml
+
       - name: Build binaries
         run: go build -trimpath ./cmd/...
 
