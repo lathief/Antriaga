@@ -24,5 +24,7 @@ Write-Host "==> Building binaries (-trimpath)..."
 if (-not (Test-Path "bin")) { New-Item -ItemType Directory -Path "bin" | Out-Null }
 go build -trimpath -o bin/api.exe ./cmd/api
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+go build -trimpath -o bin/admin.exe ./cmd/admin
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 Write-Host "All local checks PASSED."

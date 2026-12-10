@@ -1,4 +1,4 @@
-.PHONY: fmt vet test test-race test-integration build check up down logs migrate-up migrate-down
+.PHONY: fmt vet test test-race test-integration build check up down logs migrate-up migrate-down seed
 
 COMPOSE := docker compose -f deployments/docker-compose.yml
 
@@ -19,6 +19,7 @@ test-integration:
 
 build:
 	go build -trimpath -o bin/api ./cmd/api
+	go build -trimpath -o bin/admin ./cmd/admin
 
 check: vet test test-race build
 
@@ -36,3 +37,6 @@ migrate-up:
 
 migrate-down:
 	$(COMPOSE) run --rm migrate down 1
+
+seed:
+	$(COMPOSE) run --rm api /app/admin seed
