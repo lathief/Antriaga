@@ -28,4 +28,4 @@ COPY --from=builder /out/admin /app/admin
 
 USER antriaga
 EXPOSE 8080
-ENTRYPOINT ["/app/api"]
+CMD ["/app/api"]

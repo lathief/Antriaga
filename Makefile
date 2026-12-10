@@ -45,4 +45,4 @@ migrate-down:
 	$(COMPOSE) run --rm migrate down 1
 
 seed:
-	$(COMPOSE) run --rm api /app/admin seed
+	$(COMPOSE) run --rm --no-deps api /app/admin seed
