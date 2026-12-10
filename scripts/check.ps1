@@ -13,11 +13,12 @@ go vet ./...
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 Write-Host "==> Running unit tests..."
-go test ./... -count=1
+# -p 1 avoids occasional Windows Defender locks when cleaning up parallel *.test.exe temp dirs.
+go test -p 1 ./... -count=1
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 Write-Host "==> Running race tests..."
-go test -race ./... -count=1
+go test -race -p 1 ./... -count=1
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 Write-Host "==> Building binaries (-trimpath)..."
