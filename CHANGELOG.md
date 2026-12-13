@@ -2,6 +2,16 @@
 
 Catatan ini memuat perubahan dokumen dan kontrak blueprint yang sudah ditulis. Entri rilis runtime dicatat setelah implementasi dan verifikasi selesai.
 
+## Unreleased — Milestone 1 Implementation (Tasks 2–10, `feat/phase-1-m1`)
+
+### Added (implemented & verified)
+
+- **Fondasi Go & CI (`ANT-01`):** `go.mod` (`github.com/lathief/Antriaga`, Fiber `v3.7.0`, `go-sql-driver/mysql`, `golang-migrate`, `prometheus/client_golang`, `swag@v1.16.6`), config validation tanpa secret leak, `slog` JSON dengan redaction & truncating, middleware `X-Request-ID` & `http.request_completed`, `Makefile`, `scripts/check.ps1`, `.golangci.yml`, `.env.example`, `.github/workflows/ci.yml` (`fast`, `race`, `security` dengan `govulncheck` + `gitleaks`), dan `tests/architecture/import_boundary_test.go`.
+- **Domain & Canonicalizer (`ANT-02a`):** `internal/domain` bebas infrastruktur (`Client`, `APIKey`, `Job`, `Attempt`, `OutboxEvent`, state machine, `ExecutionError`, Core MVP registry `email.send` & `webhook.deliver`, serta parser/serializer JSON kanonik §27.7 yang lulus seluruh 8 kasus `docs/examples/idempotency-cases.json`).
+- **Database, Spike MySQL 8.4 & Compose (`ANT-02b`):** migrasi SQL `000001–000005` (up/down + `embed.go`), `deployments/Dockerfile` multi-stage (`builder`, `migrator`, `runtime` non-root), `deployments/docker-compose.yml`, serta tes integrasi spike MySQL 8.4 (lock-wait expiry race, `UTC_TIMESTAMP(3)` pasca-lock, batas milidetik `T-1ms`/`T`/`T+1ms`).
+- **Admin CLI & Auth (`Tasks 5–6`):** `internal/platform/credentials` (32B `crypto/rand`, HMAC-SHA256 + `AUTH_KEY_PEPPER_B64`, `SplitN(..., "_", 4)`, `DummyCompare`), repository `clients`/`api_keys` murni `database/sql` (`ADR-0002`), `cmd/admin` (`clients`, `keys`, `seed` khusus lokal), `AuthenticateAPIKey` (fail-closed `503`), serta local token-bucket pre-auth per-IP & per-client rate limiter.
+- **Job Intake, Query, HTTP DTOs & Swaggo (`Tasks 7–10`):** `CreateJob` dengan transaksi `READ COMMITTED`, bounded global watermark sebelum lock `clients`, dedup + `409`, per-client quota `429`, atomic job + immediate outbox, `GetJob`/`ListJobs`/`GetJobAttempts` dengan isolasi `client_id` + verifikasi indeks `EXPLAIN`, endpoint `/api/v1/jobs*`, `/health/live`, `/health/ready`, `/metrics`, Swaggo generated `docs/docs.go` + `docs/swagger.{json,yaml}`, dan Docker Compose smoke test `scripts/smoke-m1.ps1`.
+
 ## Unreleased — Documentation Blueprint v4.1
 
 ### Fixed (documentation only, audit pra-implementasi 5 Desember 2026)

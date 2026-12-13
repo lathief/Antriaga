@@ -113,6 +113,47 @@ Catat satu entri per pekerjaan. Gunakan ID kartu atau issue, dan sertakan commit
 - **Keputusan:** dicatat di [decisions.md](decisions.md).
 - **Berikutnya:** Task 2 (`ANT-01`) setelah branch `docs/audit-fixes` di-merge, diawali pengecekan lingkungan (`go version` ≥ 1.26, `docker version`, `gcc --version`).
 
+## Task 2 (`ANT-01`) — Fondasi Go dan proses API minimal (branch `feat/task-2-go-foundation`)
+
+- **Tanggal dan status:** 5 Desember 2026. Selesai.
+- **Prasyarat lingkungan lokal:** `go1.23.1` (otomatis beralih ke `go1.26.11` lewat `GOTOOLCHAIN=auto` untuk Fiber `v3.1.0`), Docker `29.10.1`, GCC `16.1.0` (MSYS2), Swag `v1.16.4` (akan dipin ke `v1.16.6` di Task 9).
+- **Berkas baru:** `go.mod`, `go.sum`, `.gitignore`, `.env.example`, `.golangci.yml`, `Makefile`, `scripts/check.ps1`, `.github/workflows/ci.yml`, `cmd/api/main.go`, `internal/bootstrap/api.go`, `internal/platform/config/{config,config_test}.go`, `internal/platform/logger/{events,redact,logger,logger_test}.go`, `internal/adapters/inbound/http/{router,router_test}.go`, `internal/adapters/inbound/http/middleware/{request_id,access_log}.go`, `tests/architecture/import_boundary_test.go`.
+- **Perintah & hasil:**
+  - `gofmt -l .`: 0 file tidak terformat (`LULUS`).
+  - `go vet ./...`: `LULUS`.
+  - `go test ./... -count=1`: 4 paket (`http`, `config`, `logger`, `architecture`) `LULUS` (catatan Windows: sesekali muncul `unlinkat *.test.exe` saat Defender memindai file temp).
+  - `go test -race ./... -count=1`: 4 paket `LULUS` (exit code `0`).
+  - `go build -trimpath -o bin/api.exe ./cmd/api`: `LULUS` (exit code `0`).
+  - Smoke test `bin/api.exe` (`GET /health/live`): `200 OK`, `{"status":"ok"}`, header `X-Request-ID` UUIDv7, log JSON `component.started` (`LULUS`).
+- **Pemeriksaan tertunda:** GitHub Actions CI & `golangci-lint`/`govulncheck`/`gitleaks` belum dijalankan di runner GitHub (branch belum di-push).
+- **Keputusan:** `database/sql` murni tanpa GORM ([ADR-0002](../../design/adr/ADR-0002-database-sql-murni-tanpa-gorm.md)); `github.com/gofiber/fiber/v3 v3.1.0` (memerlukan Go ≥ 1.25, berjalan dengan toolchain `go1.26.11`).
+- **Risiko terbuka:** Windows Defender dapat mengunci sementara `*.test.exe` di `%TEMP%` pada `go test` paralel; perlu dipantau saat jumlah paket bertambah.
+- **Tugas berikutnya:** **Task 3 (`ANT-02a`)** — Domain minimum, kontrak `ExecutionError`, registry `email.send` + `webhook.deliver`, dan canonicalizer JSON (§27.7) dengan fixture `docs/examples/idempotency-cases.json`.
+
+## Milestone 1 Selesai — Tasks 3 sampai 10 (branch `feat/phase-1-m1`)
+
+- **Tanggal dan status:** 10 Desember 2026. **Phase 1 / Milestone 1 selesai 100%** (Tasks 2–10 terverifikasi dan ter-commit per task).
+- **Ringkasan commit per task (`feat/phase-1-m1` di atas `master` `a328e94`):**
+  - Task 2 (`ANT-01`, `9a95ce9`): fondasi Go, `config`, `slog` JSON + redaction, `/health/live`, CI, `scripts/check.ps1`, import-boundary test.
+  - Task 3 (`ANT-02a`, `a94d819`): `internal/domain` (model, state machine, `ExecutionError`, registry `email.send` + `webhook.deliver`, canonicalizer JSON §27.7 lulus seluruh 8 kasus fixture `idempotency-cases.json`).
+  - Task 4 (`ANT-02b`, `53bab48`): migrasi `000001–000005` up/down, `deployments/Dockerfile`, `deployments/docker-compose.yml`, dan **spike pembuktian MySQL 8.4** (lock-wait expiry race, `UTC_TIMESTAMP(3)` pasca-lock, batas milidetik `T-1ms`/`T`/`T+1ms`).
+  - Task 5 (`1c44c46`): `internal/platform/credentials`, repository `clients` & `api_keys` murni `database/sql` (`ADR-0002`), `AdminUnitOfWork`, `administration.Service`, `cmd/admin` CLI (+ `seed` khusus `APP_ENV=local`).
+  - Task 6 (`4ed72ae`): `AuthenticateAPIKey` (constant-time + dummy compare, fail-closed `503`), `LocalTokenBucketLimiter` (pre-auth IP + per-client), middleware `Auth`/`RequireScope`/`PreAuthIPRateLimit`/`ClientRateLimit`, matriks §27.6.
+  - Task 7 (`ANT-03`, `c8f3284`): `CreateJob` + `JobRepository`/`OutboxRepository`/`AttemptRepository` murni `database/sql`, transaksi `READ COMMITTED`, global watermark sebelum lock `clients`, dedup + `409`, kuota client `429`, atomic job + outbox `available_at = UTC_TIMESTAMP(3)`, 6-goroutine concurrent dedup, rollback tanpa false `job.accepted`, dan seluruh 8 kasus `idempotency-cases.json` pada MySQL 8.4 nyata.
+  - Task 8 (`86dbd5e`): `GetJob`, `ListJobs`, `GetJobAttempts` dengan isolasi `client_id` ketat (lintas client → `404`), redaksi error, dan verifikasi indeks `EXPLAIN` (`idx_jobs_client_created`, `idx_jobs_client_status`, `idx_jobs_client_queue_status_created`) pada MySQL 8.4.
+  - Task 9 (`1d1fe92`): DTO final (`Location`, `Idempotency-Replayed: true`, `/attempts` array datar, `422 details`, `413 PAYLOAD_TOO_LARGE` JSON envelope), `/health/ready` (MySQL + draining + Redis degraded), `/metrics` Prometheus, wiring penuh `cmd/api`, Swaggo (`docs/docs.go`, `docs/swagger.{json,yaml}` dari `swag@v1.16.6`), dan sinkronisasi `docs/reference/api.md`.
+  - Task 10 (commit penutup): `tests/integration/http_e2e_test.go`, `scripts/smoke-m1.ps1`, perbaikan `Dockerfile` (`CMD` bukan `ENTRYPOINT` agar `make seed` berjalan bersih), serta penutupan gerbang M1.
+- **Perintah nyata yang dijalankan & hasil:**
+  - `powershell -ExecutionPolicy Bypass -File scripts/check.ps1` (`gofmt`, `go vet`, 11 paket unit test, 11 paket `-race`, `go build -trimpath` `api` + `admin`): **LULUS**.
+  - `go test -tags=integration ./tests/integration/... -v -count=1` (MySQL 8.4 Testcontainers: spike, migrasi up/down, admin, `CreateJob` + 8 kasus fixture, `QueryJobs` + `EXPLAIN`, E2E HTTP lintas client): **LULUS** (7/7 suite, `72.1s`).
+  - `swag@v1.16.6 init` + `git diff --exit-code docs/docs.go docs/swagger.json docs/swagger.yaml`: **LULUS** (`SWAG_CHECK_EXIT=0`).
+  - `powershell -ExecutionPolicy Bypass -File scripts/smoke-m1.ps1 -Teardown` (build image Docker multi-stage, boot `mysql` → `migrate` → `api`, `/app/admin seed`, `POST /api/v1/jobs` `202` + `Location`, `GET /api/v1/jobs/:id` `queued`, `GET /swagger/doc.json` `200`, teardown): **LULUS**.
+  - Pemeriksaan tautan relatif Markdown: **277 tautan, 0 rusak (`LULUS`)**.
+- **Pemeriksaan tertunda:** GitHub Actions CI (`golangci-lint`, `govulncheck`, `gitleaks`) belum dijalankan di runner GitHub karena branch `feat/phase-1-m1` belum di-push.
+- **Keputusan baru:** dicatat di [decisions.md](decisions.md) (`ExecutionError`, `BodyLimit` + middleware `413` JSON envelope, `Dockerfile` memakai `CMD ["/app/api"]`).
+- **Risiko terbuka:** Worker & Redis Streams dispatcher belum ada di M1 (job berhenti di status `queued` sesuai target M1); `go test -p 1` dipakai di `scripts/check.ps1` untuk menghindari lock temp Windows Defender.
+- **Tugas berikutnya:** **Milestone 2 (M2-1)** — Adapter Redis Streams (`go-redis/v9`, `XGROUP CREATE 0 MKSTREAM`, decoder 5 field v1) + loop `dispatcher` di `cmd/maintenance`.
+
 ## Format entri
 
 ```text

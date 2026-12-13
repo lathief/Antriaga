@@ -4,7 +4,7 @@
 **Prefix:** `/api/v1`  
 **Headers:** `X-API-Key` (wajib), `Content-Type: application/json` untuk POST; `Idempotency-Key` opsional.
 
-> Ini adalah kontrak API dari blueprint v4, **belum generated API specification dari server yang berjalan**. Saat implementasi siap, *source of truth* machine-readable adalah output Swaggo yang dibangun dari kode. Swagger UI opsional pada `/swagger/index.html` dan harus dibatasi untuk akses operator.
+> Spesifikasi machine-readable yang digenerate dari handler dan DTO nyata tersedia di [docs/swagger.json](../../docs/swagger.json) dan [docs/swagger.yaml](../../docs/swagger.yaml) (`swag@v1.16.6`). Swagger UI opsional pada `/swagger/index.html` saat `ENABLE_SWAGGER=true` dan harus dibatasi untuk akses operator.
 
 ## Endpoint MVP
 
@@ -83,7 +83,7 @@ GET /api/v1/jobs?queue=email&status=dead&page=1&limit=20
 
 ## `GET /api/v1/jobs/:id/attempts`
 
-Membaca histori percobaan eksekusi milik job client tersebut; `attempt_number`, `status`, timestamp, dan redacted error metadata diambil dari `job_attempts`. Respons berbentuk array datar `{"data": [...]}` tanpa paginasi (karena `max_attempts <= 10`). Contoh konkret final akan diselaraskan dengan generated Swagger di Task 9.
+Membaca histori percobaan eksekusi milik job client tersebut (`attempt_number`, `status`, `error_code`, `error_message` teredaksi, `started_at`, `finished_at`, `duration_ms`). Respons berbentuk array datar `{"data": [...]}` tanpa paginasi (karena `max_attempts <= 10`). Skema lengkap sesuai [swagger.json](../../docs/swagger.json).
 
 ## Error response
 

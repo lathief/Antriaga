@@ -1,0 +1,78 @@
+services:
+  mysql:
+    image: mysql:8.4
+    command:
+      - "--default-time-zone=+00:00"
+      - "--transaction-isolation=READ-COMMITTED"
+      - "--max-connections=200"
+    environment:
+      MYSQL_DATABASE: antriaga
+      MYSQL_USER: antriaga
+      MYSQL_PASSWORD: local-password
+      MYSQL_ROOT_PASSWORD: local-root-password
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "256mb", "--maxmemory-policy", "noeviction"]
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  migrate:
+    build:
+      context: ..
+      dockerfile: deployments/Dockerfile
+      target: migrator
+    env_file:
+      - ../.env
+    command: ["up"]
+    restart: "no"
+    depends_on:
+      mysql:
+        condition: service_healthy
+
+  api:
+    build:
+      context: ..
+      dockerfile: deployments/Dockerfile
+    command: ["/app/api"]
+    env_file:
+      - ../.env
+    environment:
+      MYSQL_MAX_OPEN_CONNS: "25"
+    ports:
+      - "8080:8080"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  prometheus:
+    image: prom/prometheus:v3.2.1
+    profiles: ["obs"]
+    ports:
+      - "9090:9090"
+
+  grafana:
+    image: grafana/grafana:11.5.2
+    profiles: ["obs"]
+    ports:
+      - "3000:3000"
+
+volumes:
+  mysql_data:
+  redis_data:

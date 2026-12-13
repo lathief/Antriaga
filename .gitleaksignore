@@ -1,0 +1,2 @@
+# False positive: empty AUTH_KEY_PEPPER_B64= in .env.example matched the next line's variable name (API_KEY_ENVIRONMENT)
+9a95ce9a9ca2fe08d03db9b3dac0235813f6d342:.env.example:generic-api-key:63
