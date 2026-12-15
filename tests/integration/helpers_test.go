@@ -18,16 +18,20 @@ import (
 	migmysql "github.com/golang-migrate/migrate/v4/database/mysql"
 	"github.com/golang-migrate/migrate/v4/source/iofs"
 	"github.com/lathief/Antriaga/migrations"
+	"github.com/redis/go-redis/v9"
 	"github.com/stretchr/testify/require"
 	"github.com/testcontainers/testcontainers-go"
 	tcmysql "github.com/testcontainers/testcontainers-go/modules/mysql"
+	"github.com/testcontainers/testcontainers-go/wait"
 )
 
 var (
 	sharedMySQLHost string
 	sharedMySQLPort string
 	sharedRootDB    *sql.DB
+	sharedRedisAddr string
 	dbCounter       atomic.Int64
+	redisCounter    atomic.Int64
 )
 
 func TestMain(m *testing.M) {
@@ -88,14 +92,72 @@ func TestMain(m *testing.M) {
 		os.Exit(1)
 	}
 
+	redisCtx, redisCancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	redisContainer, err := testcontainers.GenericContainer(redisCtx, testcontainers.GenericContainerRequest{
+		ContainerRequest: testcontainers.ContainerRequest{
+			Image:        "redis:7-alpine",
+			ExposedPorts: []string{"6379/tcp"},
+			Cmd:          []string{"redis-server", "--appendonly", "yes", "--maxmemory", "128mb", "--maxmemory-policy", "noeviction"},
+			WaitingFor:   wait.ForListeningPort("6379/tcp").WithStartupTimeout(30 * time.Second),
+		},
+		Started: true,
+	})
+	redisCancel()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "failed to start redis:7-alpine testcontainer: %v\n", err)
+		os.Exit(1)
+	}
+	rHostCtx, rHostCancel := context.WithTimeout(context.Background(), 15*time.Second)
+	rHost, rHostErr := redisContainer.Host(rHostCtx)
+	rPort, rPortErr := redisContainer.MappedPort(rHostCtx, "6379/tcp")
+	rHostCancel()
+	if rHostErr != nil || rPortErr != nil {
+		fmt.Fprintf(os.Stderr, "failed to inspect redis container endpoint: %v / %v\n", rHostErr, rPortErr)
+		os.Exit(1)
+	}
+	sharedRedisAddr = fmt.Sprintf("%s:%s", rHost, rPort.Port())
+
 	code := m.Run()
 
 	_ = sharedRootDB.Close()
 	termCtx, termCancel := context.WithTimeout(context.Background(), 30*time.Second)
+	_ = redisContainer.Terminate(termCtx)
 	_ = container.Terminate(termCtx)
 	termCancel()
 
 	os.Exit(code)
+}
+
+type redisTestEnv struct {
+	Client       *redis.Client
+	Addr         string
+	StreamPrefix string
+	Group        string
+}
+
+func newIsolatedRedis(t *testing.T) *redisTestEnv {
+	t.Helper()
+	seq := redisCounter.Add(1)
+	prefix := fmt.Sprintf("antriaga:t%d:queue:", seq)
+	group := fmt.Sprintf("antriaga-workers-t%d", seq)
+	rdb := redis.NewClient(&redis.Options{Addr: sharedRedisAddr})
+	require.NoError(t, rdb.Ping(context.Background()).Err())
+
+	t.Cleanup(func() {
+		ctx := context.Background()
+		keys, _ := rdb.Keys(ctx, prefix+"*").Result()
+		if len(keys) > 0 {
+			_ = rdb.Del(ctx, keys...).Err()
+		}
+		_ = rdb.Close()
+	})
+
+	return &redisTestEnv{
+		Client:       rdb,
+		Addr:         sharedRedisAddr,
+		StreamPrefix: prefix,
+		Group:        group,
+	}
 }
 
 type mysqlTestEnv struct {

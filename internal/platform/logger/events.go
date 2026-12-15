@@ -20,4 +20,25 @@ const (
 	EventJobReplayed      = "job.replayed"
 	EventJobRejected      = "job.rejected"
 	EventDBCommitFailed   = "db.commit_failed"
+
+	// Outbox dispatcher events (§16.3).
+	EventOutboxClaimed       = "outbox.claimed"
+	EventOutboxPublished     = "outbox.published"
+	EventOutboxPublishFailed = "outbox.publish_failed"
+	EventOutboxLeaseLost     = "outbox.lease_lost"
+	EventOutboxMarkFailed    = "outbox.mark_failed"
+
+	// Worker & Redis execution events (§16.3).
+	EventRedisMessageReceived = "redis.message_received"
+	EventRedisEnvelopeInvalid = "redis.envelope_invalid"
+	EventRedisAckSucceeded    = "redis.ack_succeeded"
+	EventRedisAckFailed       = "redis.ack_failed"
+	EventJobClaimed           = "job.claimed"
+	EventJobStarted           = "job.started"
+	EventJobAttemptFailed     = "job.attempt_failed"
+	EventJobRetryScheduled    = "job.retry_scheduled"
+	EventJobCompleted         = "job.completed"
+	EventJobDead              = "job.dead"
+	EventWorkerHandlerPanic   = "worker.handler_panic"
+	EventWorkerLeaseLost      = "worker.lease_lost"
 )

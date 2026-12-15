@@ -70,3 +70,42 @@ func TestLoadAPI_ValidPepperAndValidationErrors(t *testing.T) {
 		require.Error(t, err)
 	}
 }
+
+func TestLoadMaintenanceAndWorkerValidation(t *testing.T) {
+	mCfg, err := config.LoadMaintenance(mapLookup(map[string]string{
+		"MYSQL_DSN": "user:pass@tcp(127.0.0.1:3306)/antriaga?parseTime=true&loc=UTC",
+	}))
+	require.NoError(t, err)
+	require.Equal(t, ":9100", mCfg.MetricsAddr)
+	require.Equal(t, "antriaga-workers", mCfg.RedisConsumerGroup)
+
+	// Publish timeout must be strictly shorter than outbox lease TTL (§9.1).
+	_, err = config.LoadMaintenance(mapLookup(map[string]string{
+		"MYSQL_DSN":              "user:pass@tcp(127.0.0.1:3306)/antriaga?parseTime=true&loc=UTC",
+		"OUTBOX_LEASE_TTL":       "5s",
+		"OUTBOX_PUBLISH_TIMEOUT": "5s",
+	}))
+	require.Error(t, err)
+
+	wCfg, err := config.LoadWorker(mapLookup(map[string]string{
+		"MYSQL_DSN":                   "user:pass@tcp(127.0.0.1:3306)/antriaga?parseTime=true&loc=UTC",
+		"MOCK_WEBHOOK_SIGNING_SECRET": "test-signing-secret",
+	}))
+	require.NoError(t, err)
+	require.Equal(t, 10, wCfg.WorkerConcurrency)
+	require.Equal(t, 10, wCfg.RedisConsumeBatchMax)
+
+	// Missing webhook signing secret or heartbeat >= lease TTL fails fast without leaking secret.
+	_, err = config.LoadWorker(mapLookup(map[string]string{
+		"MYSQL_DSN": "user:pass@tcp(127.0.0.1:3306)/antriaga?parseTime=true&loc=UTC",
+	}))
+	require.Error(t, err)
+
+	_, err = config.LoadWorker(mapLookup(map[string]string{
+		"MYSQL_DSN":                   "user:pass@tcp(127.0.0.1:3306)/antriaga?parseTime=true&loc=UTC",
+		"MOCK_WEBHOOK_SIGNING_SECRET": "test-signing-secret",
+		"JOB_LEASE_TTL":               "30s",
+		"JOB_HEARTBEAT_INTERVAL":      "30s",
+	}))
+	require.Error(t, err)
+}

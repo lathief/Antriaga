@@ -26,6 +26,10 @@ swag-check: swagger
 build:
 	go build -trimpath -o bin/api ./cmd/api
 	go build -trimpath -o bin/admin ./cmd/admin
+	go build -trimpath -o bin/worker ./cmd/worker
+	go build -trimpath -o bin/maintenance ./cmd/maintenance
+	go build -trimpath -o bin/mock-mailer ./examples/mock-mailer
+	go build -trimpath -o bin/mock-webhook ./examples/mock-webhook
 
 check: vet test test-race build
 

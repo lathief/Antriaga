@@ -56,6 +56,71 @@ type AdminConfig struct {
 	APIKeyDefaultExpiryDays int
 }
 
+// MaintenanceConfig holds validated runtime configuration for cmd/maintenance (§18.2).
+type MaintenanceConfig struct {
+	AppEnv             string
+	AppName            string
+	Version            string
+	MetricsAddr        string
+	LogLevel           string
+	LogFormat          string
+	LogIncludeSource   bool
+	LogMaxMessageBytes int
+
+	MySQLDSN             string
+	MySQLMaxOpenConns    int
+	MySQLMaxIdleConns    int
+	MySQLConnMaxLifetime time.Duration
+
+	RedisAddr          string
+	RedisPassword      string
+	RedisDB            int
+	RedisConsumerGroup string
+	RedisStreamPrefix  string
+
+	DispatcherInterval   time.Duration
+	OutboxLeaseTTL       time.Duration
+	OutboxPublishTimeout time.Duration
+}
+
+// WorkerConfig holds validated runtime configuration for cmd/worker (§18.2).
+type WorkerConfig struct {
+	AppEnv             string
+	AppName            string
+	Version            string
+	MetricsAddr        string
+	LogLevel           string
+	LogFormat          string
+	LogIncludeSource   bool
+	LogMaxMessageBytes int
+
+	MySQLDSN             string
+	MySQLMaxOpenConns    int
+	MySQLMaxIdleConns    int
+	MySQLConnMaxLifetime time.Duration
+
+	RedisAddr          string
+	RedisPassword      string
+	RedisDB            int
+	RedisConsumerGroup string
+	RedisStreamPrefix  string
+
+	WorkerConcurrency    int
+	RedisConsumeBatchMax int
+	JobExecutionTimeout  time.Duration
+	JobLeaseTTL          time.Duration
+	JobHeartbeatInterval time.Duration
+	WorkerShutdownGrace  time.Duration
+
+	RetryBaseDelay     time.Duration
+	RetryMaxDelay      time.Duration
+	RetryJitterPercent int
+
+	MockMailerURL            string
+	MockWebhookURL           string
+	MockWebhookSigningSecret string
+}
+
 // LoadAPIFromEnv loads and validates APIConfig from process environment variables.
 func LoadAPIFromEnv() (APIConfig, error) {
 	return LoadAPI(os.LookupEnv)
@@ -181,6 +246,161 @@ func LoadAdmin(lookup func(string) (string, bool)) (AdminConfig, error) {
 	return cfg, nil
 }
 
+// LoadMaintenanceFromEnv loads and validates MaintenanceConfig from process environment variables.
+func LoadMaintenanceFromEnv() (MaintenanceConfig, error) {
+	return LoadMaintenance(os.LookupEnv)
+}
+
+// LoadMaintenance loads and validates MaintenanceConfig (§9.1, §18.2).
+func LoadMaintenance(lookup func(string) (string, bool)) (MaintenanceConfig, error) {
+	cfg := MaintenanceConfig{
+		AppEnv:             getString(lookup, "APP_ENV", "local"),
+		AppName:            getString(lookup, "APP_NAME", "antriaga"),
+		Version:            getString(lookup, "APP_VERSION", "dev"),
+		MetricsAddr:        getString(lookup, "METRICS_ADDR", ":9100"),
+		LogLevel:           strings.ToLower(getString(lookup, "LOG_LEVEL", "info")),
+		LogFormat:          strings.ToLower(getString(lookup, "LOG_FORMAT", "json")),
+		MySQLDSN:           getString(lookup, "MYSQL_DSN", ""),
+		RedisAddr:          getString(lookup, "REDIS_ADDR", "redis:6379"),
+		RedisPassword:      getString(lookup, "REDIS_PASSWORD", ""),
+		RedisConsumerGroup: getString(lookup, "REDIS_CONSUMER_GROUP", "antriaga-workers"),
+		RedisStreamPrefix:  getString(lookup, "REDIS_STREAM_PREFIX", "antriaga:queue:"),
+	}
+	var err error
+	if cfg.LogIncludeSource, err = getBool(lookup, "LOG_INCLUDE_SOURCE", false); err != nil {
+		return MaintenanceConfig{}, err
+	}
+	if cfg.LogMaxMessageBytes, err = getPositiveInt(lookup, "LOG_MAX_MESSAGE_BYTES", 4096); err != nil {
+		return MaintenanceConfig{}, err
+	}
+	if cfg.MySQLMaxOpenConns, err = getPositiveInt(lookup, "MYSQL_MAX_OPEN_CONNS", 10); err != nil {
+		return MaintenanceConfig{}, err
+	}
+	if cfg.MySQLMaxIdleConns, err = getPositiveInt(lookup, "MYSQL_MAX_IDLE_CONNS", 5); err != nil {
+		return MaintenanceConfig{}, err
+	}
+	if cfg.MySQLConnMaxLifetime, err = getPositiveDuration(lookup, "MYSQL_CONN_MAX_LIFETIME", 30*time.Minute); err != nil {
+		return MaintenanceConfig{}, err
+	}
+	if cfg.RedisDB, err = getNonNegativeInt(lookup, "REDIS_DB", 0); err != nil {
+		return MaintenanceConfig{}, err
+	}
+	if cfg.DispatcherInterval, err = getPositiveDuration(lookup, "DISPATCHER_INTERVAL", 500*time.Millisecond); err != nil {
+		return MaintenanceConfig{}, err
+	}
+	if cfg.OutboxLeaseTTL, err = getPositiveDuration(lookup, "OUTBOX_LEASE_TTL", 30*time.Second); err != nil {
+		return MaintenanceConfig{}, err
+	}
+	if cfg.OutboxPublishTimeout, err = getPositiveDuration(lookup, "OUTBOX_PUBLISH_TIMEOUT", 5*time.Second); err != nil {
+		return MaintenanceConfig{}, err
+	}
+
+	if err := validateCommon(cfg.AppEnv, cfg.LogLevel, cfg.LogFormat, "test"); err != nil {
+		return MaintenanceConfig{}, err
+	}
+	if cfg.MySQLDSN == "" {
+		return MaintenanceConfig{}, errors.New("config: MYSQL_DSN is required")
+	}
+	if cfg.RedisAddr == "" {
+		return MaintenanceConfig{}, errors.New("config: REDIS_ADDR is required")
+	}
+	if cfg.OutboxPublishTimeout >= cfg.OutboxLeaseTTL {
+		return MaintenanceConfig{}, errors.New("config: OUTBOX_PUBLISH_TIMEOUT must be shorter than OUTBOX_LEASE_TTL")
+	}
+	return cfg, nil
+}
+
+// LoadWorkerFromEnv loads and validates WorkerConfig from process environment variables.
+func LoadWorkerFromEnv() (WorkerConfig, error) {
+	return LoadWorker(os.LookupEnv)
+}
+
+// LoadWorker loads and validates WorkerConfig (§9.2, §10.2, §18.2, §28.1).
+func LoadWorker(lookup func(string) (string, bool)) (WorkerConfig, error) {
+	cfg := WorkerConfig{
+		AppEnv:                   getString(lookup, "APP_ENV", "local"),
+		AppName:                  getString(lookup, "APP_NAME", "antriaga"),
+		Version:                  getString(lookup, "APP_VERSION", "dev"),
+		MetricsAddr:              getString(lookup, "METRICS_ADDR", ":9100"),
+		LogLevel:                 strings.ToLower(getString(lookup, "LOG_LEVEL", "info")),
+		LogFormat:                strings.ToLower(getString(lookup, "LOG_FORMAT", "json")),
+		MySQLDSN:                 getString(lookup, "MYSQL_DSN", ""),
+		RedisAddr:                getString(lookup, "REDIS_ADDR", "redis:6379"),
+		RedisPassword:            getString(lookup, "REDIS_PASSWORD", ""),
+		RedisConsumerGroup:       getString(lookup, "REDIS_CONSUMER_GROUP", "antriaga-workers"),
+		RedisStreamPrefix:        getString(lookup, "REDIS_STREAM_PREFIX", "antriaga:queue:"),
+		MockMailerURL:            getString(lookup, "MOCK_MAILER_URL", "http://mock-mailer:8080"),
+		MockWebhookURL:           getString(lookup, "MOCK_WEBHOOK_URL", "http://mock-webhook:8080"),
+		MockWebhookSigningSecret: getString(lookup, "MOCK_WEBHOOK_SIGNING_SECRET", ""),
+	}
+	var err error
+	if cfg.LogIncludeSource, err = getBool(lookup, "LOG_INCLUDE_SOURCE", false); err != nil {
+		return WorkerConfig{}, err
+	}
+	if cfg.LogMaxMessageBytes, err = getPositiveInt(lookup, "LOG_MAX_MESSAGE_BYTES", 4096); err != nil {
+		return WorkerConfig{}, err
+	}
+	if cfg.MySQLMaxOpenConns, err = getPositiveInt(lookup, "MYSQL_MAX_OPEN_CONNS", 15); err != nil {
+		return WorkerConfig{}, err
+	}
+	if cfg.MySQLMaxIdleConns, err = getPositiveInt(lookup, "MYSQL_MAX_IDLE_CONNS", 5); err != nil {
+		return WorkerConfig{}, err
+	}
+	if cfg.MySQLConnMaxLifetime, err = getPositiveDuration(lookup, "MYSQL_CONN_MAX_LIFETIME", 30*time.Minute); err != nil {
+		return WorkerConfig{}, err
+	}
+	if cfg.RedisDB, err = getNonNegativeInt(lookup, "REDIS_DB", 0); err != nil {
+		return WorkerConfig{}, err
+	}
+	if cfg.WorkerConcurrency, err = getPositiveInt(lookup, "WORKER_CONCURRENCY", 10); err != nil {
+		return WorkerConfig{}, err
+	}
+	if cfg.RedisConsumeBatchMax, err = getPositiveInt(lookup, "REDIS_CONSUME_BATCH_MAX", 10); err != nil {
+		return WorkerConfig{}, err
+	}
+	if cfg.JobExecutionTimeout, err = getPositiveDuration(lookup, "JOB_EXECUTION_TIMEOUT", 5*time.Minute); err != nil {
+		return WorkerConfig{}, err
+	}
+	if cfg.JobLeaseTTL, err = getPositiveDuration(lookup, "JOB_LEASE_TTL", 90*time.Second); err != nil {
+		return WorkerConfig{}, err
+	}
+	if cfg.JobHeartbeatInterval, err = getPositiveDuration(lookup, "JOB_HEARTBEAT_INTERVAL", 30*time.Second); err != nil {
+		return WorkerConfig{}, err
+	}
+	if cfg.WorkerShutdownGrace, err = getPositiveDuration(lookup, "WORKER_SHUTDOWN_GRACE", 30*time.Second); err != nil {
+		return WorkerConfig{}, err
+	}
+	if cfg.RetryBaseDelay, err = getPositiveDuration(lookup, "RETRY_BASE_DELAY", 5*time.Second); err != nil {
+		return WorkerConfig{}, err
+	}
+	if cfg.RetryMaxDelay, err = getPositiveDuration(lookup, "RETRY_MAX_DELAY", 15*time.Minute); err != nil {
+		return WorkerConfig{}, err
+	}
+	if cfg.RetryJitterPercent, err = getNonNegativeInt(lookup, "RETRY_JITTER_PERCENT", 20); err != nil {
+		return WorkerConfig{}, err
+	}
+
+	if err := validateCommon(cfg.AppEnv, cfg.LogLevel, cfg.LogFormat, "test"); err != nil {
+		return WorkerConfig{}, err
+	}
+	if cfg.MySQLDSN == "" {
+		return WorkerConfig{}, errors.New("config: MYSQL_DSN is required")
+	}
+	if cfg.RedisAddr == "" {
+		return WorkerConfig{}, errors.New("config: REDIS_ADDR is required")
+	}
+	if cfg.JobHeartbeatInterval >= cfg.JobLeaseTTL {
+		return WorkerConfig{}, errors.New("config: JOB_HEARTBEAT_INTERVAL must be shorter than JOB_LEASE_TTL")
+	}
+	if cfg.RetryJitterPercent > 100 {
+		return WorkerConfig{}, errors.New("config: RETRY_JITTER_PERCENT must be between 0 and 100")
+	}
+	if cfg.MockWebhookSigningSecret == "" {
+		return WorkerConfig{}, errors.New("config: MOCK_WEBHOOK_SIGNING_SECRET is required")
+	}
+	return cfg, nil
+}
+
 func validateCommon(appEnv, logLevel, logFormat, apiKeyEnv string) error {
 	switch appEnv {
 	case "local", "test", "staging", "production":
@@ -245,6 +465,18 @@ func getPositiveInt(lookup func(string) (string, bool), key string, def int) (in
 	n, err := strconv.Atoi(strings.TrimSpace(v))
 	if err != nil || n <= 0 {
 		return 0, fmt.Errorf("config: %s must be a positive integer", key)
+	}
+	return n, nil
+}
+
+func getNonNegativeInt(lookup func(string) (string, bool), key string, def int) (int, error) {
+	v, ok := lookup(key)
+	if !ok || strings.TrimSpace(v) == "" {
+		return def, nil
+	}
+	n, err := strconv.Atoi(strings.TrimSpace(v))
+	if err != nil || n < 0 {
+		return 0, fmt.Errorf("config: %s must be a non-negative integer", key)
 	}
 	return n, nil
 }

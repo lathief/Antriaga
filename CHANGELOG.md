@@ -2,6 +2,13 @@
 
 Catatan ini memuat perubahan dokumen dan kontrak blueprint yang sudah ditulis. Entri rilis runtime dicatat setelah implementasi dan verifikasi selesai.
 
+## Unreleased — Milestone 2 Implementation (M2-1 & M2-2, `feat/phase-2-m2`)
+
+### Added (implemented & verified)
+
+- **Redis Streams & Outbox Dispatcher (`M2-1`):** `github.com/redis/go-redis/v9@v9.7.3`, encoder/decoder 5 field wajib Redis v1 (`internal/application/ports/stream.go`), adapter `internal/adapters/outbound/redisstreams` (`XGROUP CREATE ... 0 MKSTREAM`, pemulihan `NOGROUP` runtime, `XADD`, `XREADGROUP`, `XACK`, `XLEN`), `mysql.OutboxStore` murni `database/sql` (`FOR UPDATE OF o SKIP LOCKED`, post-lock `UTC_TIMESTAMP(3)`, guard `ErrOutboxLeaseLost`), `internal/application/dispatcher`, dan proses `cmd/maintenance` dengan `/metrics` & `/health/*` pada `METRICS_ADDR`.
+- **Worker Runtime, Handlers & Mock Services (`M2-2`):** `domain.RetryPolicy` (§9.4), `mysql.JobExecutionStore` (`ClaimJob`, `Heartbeat`, `FinishCompleted`/`FinishRetry`/`FinishDead` dengan lock order `jobs → job_attempts` dan post-lock `UTC_TIMESTAMP(3)`), `internal/application/worker` (bounded concurrency semaphore `COUNT <= available_slots`, heartbeat lease fencing, panic recovery, `UNSUPPORTED_PAYLOAD_VERSION_ON_WORKER`, `XACK` pasca-commit, graceful shutdown), handler `email.send` v1 & `webhook.deliver` v1 (HMAC-SHA256 v1 + pelestarian token angka JSON mentah), `cmd/worker`, `examples/mock-mailer`, `examples/mock-webhook`, wiring Docker Compose penuh (`stop_grace_period: 40s`), serta `scripts/smoke-m2.ps1`.
+
 ## Unreleased — Milestone 1 Implementation (Tasks 2–10, `feat/phase-1-m1`)
 
 ### Added (implemented & verified)

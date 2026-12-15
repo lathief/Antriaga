@@ -14,6 +14,7 @@ var (
 	ErrInvalidTransition         = errors.New("invalid job state transition")
 	ErrIdempotencyConflict       = errors.New("idempotency key conflict")
 	ErrLostLease                 = errors.New("job execution lease lost")
+	ErrOutboxLeaseLost           = errors.New("outbox lease lost")
 	ErrInvalidJSON               = errors.New("invalid JSON request")
 	ErrDuplicateJSONKey          = errors.New("duplicate JSON object key")
 	ErrInvalidIdempotencyKey     = errors.New("invalid idempotency key")
