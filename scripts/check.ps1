@@ -27,5 +27,13 @@ go build -trimpath -o bin/api.exe ./cmd/api
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 go build -trimpath -o bin/admin.exe ./cmd/admin
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+go build -trimpath -o bin/worker.exe ./cmd/worker
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+go build -trimpath -o bin/maintenance.exe ./cmd/maintenance
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+go build -trimpath -o bin/mock-mailer.exe ./examples/mock-mailer
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+go build -trimpath -o bin/mock-webhook.exe ./examples/mock-webhook
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 Write-Host "All local checks PASSED."

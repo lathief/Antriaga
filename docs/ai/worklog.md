@@ -154,6 +154,31 @@ Catat satu entri per pekerjaan. Gunakan ID kartu atau issue, dan sertakan commit
 - **Risiko terbuka:** Worker & Redis Streams dispatcher belum ada di M1 (job berhenti di status `queued` sesuai target M1); `go test -p 1` dipakai di `scripts/check.ps1` untuk menghindari lock temp Windows Defender.
 - **Tugas berikutnya:** **Milestone 2 (M2-1)** — Adapter Redis Streams (`go-redis/v9`, `XGROUP CREATE 0 MKSTREAM`, decoder 5 field v1) + loop `dispatcher` di `cmd/maintenance`.
 
+## Milestone 2 Selesai — M2-1 & M2-2 (branch `feat/phase-2-m2`)
+
+- **Tanggal dan status:** 15 Desember 2026. **Phase 2 / Milestone 2 selesai 100%** (eksekusi end-to-end Core MVP `email.send` dan `webhook.deliver` dari HTTP API → MySQL Outbox → Dispatcher → Redis Streams → Worker → Mock Services → MySQL `completed` + `job_attempts`).
+- **Ringkasan perubahan (`feat/phase-2-m2` di atas `master` `0758747`):**
+  - **M2-1 (`ff021a0`) — Redis Streams & Outbox Dispatcher:**
+    - Menambahkan dependensi terpin `github.com/redis/go-redis/v9@v9.7.3` (terverifikasi `go mod verify`).
+    - `internal/application/ports/{stream,dispatcher,worker}.go`: encoder/decoder 5 field wajib Redis v1 (`event_id`, `job_id`, `queue`, `enqueue_seq`, `schema_version`), port `StreamPublisher`, `StreamConsumer`, `OutboxStore`, `JobExecutionStore`, `JobHandler` (nol impor infra — lulus `import_boundary_test.go`).
+    - `internal/adapters/outbound/redisstreams/client.go`: `XGROUP CREATE ... 0 MKSTREAM` (`BUSYGROUP` aman tanpa reset cursor), `XADD`, `XREADGROUP` dengan pemulihan `NOGROUP` otomatis saat runtime, `XACK`, `XLEN`.
+    - `internal/adapters/outbound/mysql/outbox_store.go`: pure `database/sql` (`ADR-0002`), `ClaimNext` (`FOR UPDATE OF o SKIP LOCKED` + post-lock `UTC_TIMESTAMP(3)` + lease token unik per claim), guarded `MarkPublished`/`MarkRetry` (`ErrOutboxLeaseLost`), dan `ObserveStats`.
+    - `internal/application/dispatcher/service.go`, `cmd/maintenance/main.go`, `internal/bootstrap/maintenance.go`: loop dispatcher dengan backoff publish 1s–60s, `/metrics` (`antriaga_outbox_pending`, `antriaga_outbox_oldest_pending_seconds`, `antriaga_queue_depth`, `antriaga_redis_publish_errors_total`), `/health/live`, dan `/health/ready` pada `METRICS_ADDR`.
+    - `internal/domain/retry_policy.go`: exponential backoff + uniform jitter + `Retry-After` cap (§9.4).
+  - **M2-2 — Worker Runtime, Handlers, Mock Services & Compose E2E:**
+    - `internal/adapters/outbound/mysql/execution_store.go`: pure `database/sql` `JobExecutionStore` dengan urutan lock ketat (`jobs` → `job_attempts`), `UTC_TIMESTAMP(3)` pasca-lock, klasifikasi §8.4 (`ClaimOutcomeSafeAck` vs `KeepPending` vs `Claimed`), `Heartbeat`, serta `FinishCompleted`/`FinishRetry`/`FinishDead` dengan guard `lease_expires_at > db_now` (`ErrLostLease`).
+    - `internal/application/worker/{handler_registry,service}.go`: bounded concurrency semaphore (`XREADGROUP COUNT <= available_slots`), heartbeat + pembatalan context handler saat `ErrLostLease`, panic recovery (`worker.handler_panic`), `UNSUPPORTED_PAYLOAD_VERSION_ON_WORKER` retryable terbatas (§30), `XACK` hanya setelah DB commit, dan graceful shutdown (`inflight_jobs`, `drained`, `shutdown_duration_ms`).
+    - `internal/adapters/outbound/handlers/{email_handler,webhook_handler}.go`: `email.send` v1 & `webhook.deliver` v1 (HMAC-SHA256 v1 `X-Antriaga-Timestamp` + `X-Antriaga-Signature: v1=<hex>` dan pelestarian token angka JSON mentah via `json.RawMessage`).
+    - `cmd/worker/main.go`, `internal/bootstrap/worker.go`, `examples/mock-mailer/main.go`, `examples/mock-webhook/main.go`: binary worker + `/metrics` (`antriaga_jobs_completed_total`, `antriaga_jobs_dead_total`, `antriaga_jobs_retried_total`, `antriaga_worker_inflight`, `antriaga_worker_available_slots`, `antriaga_worker_lease_lost_total`, `antriaga_pel_undecodable`) serta mock services idempotent + verifikasi HMAC.
+    - `deployments/Dockerfile`, `deployments/docker-compose.yml` (`worker` dengan `stop_grace_period: 40s`, pool DB per service, `maintenance`, `mock-mailer`, `mock-webhook`), `Makefile`, `scripts/check.ps1`, dan `scripts/smoke-m2.ps1`.
+- **Perintah nyata yang dijalankan & hasil:**
+  - `powershell -ExecutionPolicy Bypass -File scripts/check.ps1` (`gofmt`, `go vet`, 15 paket unit test, 15 paket `-race`, build 6 binary `-trimpath`): **LULUS**.
+  - `go test -tags=integration ./tests/integration/... -v -count=1` (MySQL 8.4 + Redis 7 Testcontainers — 14/14 suite termasuk `TestDispatcherPublishAndV1EnvelopeIntegration`, `TestDispatcherLeaseExpiryFencingIntegration`, `TestRedisRuntimeNoGroupRecoveryIntegration`, `TestM2EndToEndEmailAndWebhookPrecisionIntegration`, `TestWorkerLateHeartbeatAndFinalizeRejectedAfterLeaseExpiryIntegration`, `TestWorkerLockWaitExpiryRaceIntegration`, `TestWorkerDuplicatePublishAndSafeAckInvariantsIntegration`): **LULUS** (`89.9s`).
+  - `powershell -ExecutionPolicy Bypass -File scripts/smoke-m2.ps1 -Teardown` (volume kosong → stack penuh → seed → `email.send` & `webhook.deliver` berakhir `completed`, verifikasi `attempts`, HMAC + presisi angka `9007199254740993` & `0.123456789012345678901` di `mock-webhook`, `/metrics` di `:9101` & `:9102`, teardown bersih): **LULUS**.
+- **Pemeriksaan tertunda:** GitHub Actions CI (`golangci-lint`, `govulncheck`, `gitleaks`) berjalan saat branch `feat/phase-2-m2` di-push / dibuka PR.
+- **Risiko terbuka:** `scheduler` (release `scheduled`/`retrying` → `queued`), `reaper` (`XPENDING`/`XCLAIM` + `XGROUP DELCONSUMER`), dan `reconciler` (`XRANGE`) belum diaktifkan di `cmd/maintenance` (cakupan Phase 3 / Milestone 3), sehingga job yang masuk status `retrying` atau ditinggalkan worker mati baru akan dipulihkan di M3.
+- **Tugas berikutnya:** **Phase 3 / Milestone 3** — `scheduler` loop, `reaper` + `reconciler` dengan matriks uji race-injection §29.3, plus deliverable portofolio (demo crash 1 perintah, benchmark pembanding MySQL-only `ADR-0001`, Grafana/alert, backup/restore RPO/RTO, README portofolio).
+
 ## Format entri
 
 ```text
