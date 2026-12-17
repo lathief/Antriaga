@@ -179,6 +179,24 @@ Catat satu entri per pekerjaan. Gunakan ID kartu atau issue, dan sertakan commit
 - **Risiko terbuka:** `scheduler` (release `scheduled`/`retrying` → `queued`), `reaper` (`XPENDING`/`XCLAIM` + `XGROUP DELCONSUMER`), dan `reconciler` (`XRANGE`) belum diaktifkan di `cmd/maintenance` (cakupan Phase 3 / Milestone 3), sehingga job yang masuk status `retrying` atau ditinggalkan worker mati baru akan dipulihkan di M3.
 - **Tugas berikutnya:** **Phase 3 / Milestone 3** — `scheduler` loop, `reaper` + `reconciler` dengan matriks uji race-injection §29.3, plus deliverable portofolio (demo crash 1 perintah, benchmark pembanding MySQL-only `ADR-0001`, Grafana/alert, backup/restore RPO/RTO, README portofolio).
 
+## 2026-12-17 — Milestone 3 (Scheduler, Reaper, Reconciler & Portfolio Deliverables) (branch `feat/phase-3-m3`)
+
+- **Tujuan dan status:** menyelesaikan loop recovery & scheduling (`cmd/maintenance`), membuktikan matriks race-injection §29.3 + §29.4 di MySQL 8.4 + Redis 7 Testcontainers, serta menyelesaikan deliverable portofolio `a`, `b`, `c`, `d`, `f`, `g`, dan `i`. **Selesai.**
+- **Ringkasan perubahan (`feat/phase-3-m3` di atas `master` `216a267`):**
+  - `internal/application/ports/maintenance.go`, `internal/platform/{config/config.go,logger/events.go}`: port & konfigurasi `SCHEDULER_INTERVAL`, `REAPER_INTERVAL`, `REAPER_MIN_IDLE`, `REAPER_CONSUMER_IDLE`, `RECONCILER_INTERVAL`.
+  - `internal/adapters/outbound/mysql/maintenance_store.go`, `internal/adapters/outbound/redisstreams/maintenance.go`: implementasi `database/sql` murni untuk `ReleaseDueJobs`, `InspectForReaper`, `RecoverClaimedMessage`, `ListQueuedBatch`, `RepublishMissingQueued` serta `XPENDING`, `XCLAIM`, `XRANGE`, `XINFO CONSUMERS`, `XGROUP DELCONSUMER`.
+  - `internal/application/{scheduler,reaper,reconciler}/service.go` + `service_test.go`, `internal/bootstrap/maintenance.go`: wiring keempat loop maintenance dalam satu proses.
+  - `tests/integration/recovery_test.go`: integration & race-injection tests (§9.3, §29.3 cases 2/5/9/10/11, §29.4 reconciler, `NOGROUP` konkuren).
+  - Deliverable portofolio: `scripts/demo-crash.ps1` (`a`), `cmd/loadgen/main.go` & `scripts/bench.ps1` (`b`), `README.md` (`c`), `README.en.md` (`d`), `docs/architecture/comparison-and-interview.md` (`f`), `deployments/{prometheus,grafana}/*` (`g`), dan `scripts/backup-restore-test.ps1` (`i`).
+- **Perintah nyata yang dijalankan & hasil:**
+  - `powershell -ExecutionPolicy Bypass -File scripts/check.ps1`: **LULUS** (18 paket unit + `-race`, import boundary, `gofmt`, `go vet`, build binary `-trimpath`).
+  - `go test -tags=integration ./tests/integration/... -run "TestScheduler|TestReaper|TestReconciler" -v -count=1`: **LULUS** (`47.479s` di MySQL 8.4 + Redis 7 Testcontainers).
+  - `powershell -ExecutionPolicy Bypass -File scripts/demo-crash.ps1 -Teardown`: **LULUS** (12/12 `completed`, 0 job hilang setelah `SIGKILL` worker).
+  - `powershell -ExecutionPolicy Bypass -File scripts/bench.ps1 -Jobs 200`: **LULUS** — Antriaga 1w: `33.35 jps`, `p95_wait=1888 ms`, `dup_completed=0`; Antriaga 5w: `18.71 jps`, `p95_wait=3438 ms`, `dup_completed=0`; MySQL-only `SKIP LOCKED` 1w/5w: `29.44 jps` (`200` poll) / `82.92 jps` (`207` poll).
+  - `powershell -ExecutionPolicy Bypass -File scripts/backup-restore-test.ps1`: **LULUS** (`clients=1`, `api_keys=3`, `jobs=427`, `job_attempts=427`, `outbox_events=427`, `dump=0.73s`, `restore/RTO=1.50s`).
+- **Risiko terbuka:** `payment.capture` mock, `report.generate` + MinIO (M4), dan manual dead-job requeue (P1) tetap di luar cakupan MVP sesuai prioritas portofolio; benchmark multi-node terpisah (API/DB/Worker di host berbeda) belum dijalankan karena seluruh komponen berbagi 1 host Docker Desktop.
+- **Tugas berikutnya:** Gabungkan PR `feat/phase-3-m3` ke `master`, lalu opsional lanjut ke release image GHCR (`h`) atau fitur P1/M4.
+
 ## Format entri
 
 ```text

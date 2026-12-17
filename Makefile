@@ -1,4 +1,4 @@
-.PHONY: fmt vet test test-race test-integration swagger swag-check build check up down logs migrate-up migrate-down seed
+.PHONY: fmt vet test test-race test-integration swagger swag-check build check up down logs migrate-up migrate-down seed demo-crash bench backup-restore-test
 
 COMPOSE := docker compose -f deployments/docker-compose.yml
 
@@ -50,3 +50,12 @@ migrate-down:
 
 seed:
 	$(COMPOSE) run --rm --no-deps api /app/admin seed
+
+demo-crash:
+	powershell -ExecutionPolicy Bypass -File scripts/demo-crash.ps1 -Teardown
+
+bench:
+	powershell -ExecutionPolicy Bypass -File scripts/bench.ps1 -Teardown
+
+backup-restore-test:
+	powershell -ExecutionPolicy Bypass -File scripts/backup-restore-test.ps1

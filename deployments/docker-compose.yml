@@ -91,7 +91,7 @@ services:
       MYSQL_MAX_OPEN_CONNS: "15"
       METRICS_ADDR: ":9100"
     ports:
-      - "9102:9100"
+      - "9102-9110:9100"
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -127,14 +127,26 @@ services:
   prometheus:
     image: prom/prometheus:v3.2.1
     profiles: ["obs"]
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
     ports:
       - "9090:9090"
 
   grafana:
     image: grafana/grafana:11.5.2
     profiles: ["obs"]
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
     ports:
       - "3000:3000"
+    depends_on:
+      - prometheus
 
 volumes:
   mysql_data:

@@ -81,6 +81,12 @@ type MaintenanceConfig struct {
 	DispatcherInterval   time.Duration
 	OutboxLeaseTTL       time.Duration
 	OutboxPublishTimeout time.Duration
+
+	SchedulerInterval  time.Duration
+	ReaperInterval     time.Duration
+	ReaperMinIdle      time.Duration
+	ReaperConsumerIdle time.Duration
+	ReconcilerInterval time.Duration
 }
 
 // WorkerConfig holds validated runtime configuration for cmd/worker (§18.2).
@@ -292,6 +298,21 @@ func LoadMaintenance(lookup func(string) (string, bool)) (MaintenanceConfig, err
 		return MaintenanceConfig{}, err
 	}
 	if cfg.OutboxPublishTimeout, err = getPositiveDuration(lookup, "OUTBOX_PUBLISH_TIMEOUT", 5*time.Second); err != nil {
+		return MaintenanceConfig{}, err
+	}
+	if cfg.SchedulerInterval, err = getPositiveDuration(lookup, "SCHEDULER_INTERVAL", 1*time.Second); err != nil {
+		return MaintenanceConfig{}, err
+	}
+	if cfg.ReaperInterval, err = getPositiveDuration(lookup, "REAPER_INTERVAL", 15*time.Second); err != nil {
+		return MaintenanceConfig{}, err
+	}
+	if cfg.ReaperMinIdle, err = getPositiveDuration(lookup, "REAPER_MIN_IDLE", 120*time.Second); err != nil {
+		return MaintenanceConfig{}, err
+	}
+	if cfg.ReaperConsumerIdle, err = getPositiveDuration(lookup, "REAPER_CONSUMER_IDLE", 30*time.Minute); err != nil {
+		return MaintenanceConfig{}, err
+	}
+	if cfg.ReconcilerInterval, err = getPositiveDuration(lookup, "RECONCILER_INTERVAL", 30*time.Second); err != nil {
 		return MaintenanceConfig{}, err
 	}
 

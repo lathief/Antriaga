@@ -1,6 +1,19 @@
 # Changelog
 
-Catatan ini memuat perubahan dokumen dan kontrak blueprint yang sudah ditulis. Entri rilis runtime dicatat setelah implementasi dan verifikasi selesai.
+Catat ini memuat perubahan dokumen dan kontrak blueprint yang sudah ditulis. Entri rilis runtime dicatat setelah implementasi dan verifikasi selesai.
+
+## Unreleased — Milestone 3 Implementation & Portfolio Deliverables (`feat/phase-3-m3`)
+
+### Added (implemented & verified)
+
+- **Scheduler, Reaper & Reconciler (`cmd/maintenance`):** `internal/application/ports/maintenance.go`, `mysql.MaintenanceStore` (`ReleaseDueJobs` §9.3, `InspectForReaper` & `RecoverClaimedMessage` §§8.4/29.2 dengan `UTC_TIMESTAMP(3)` pasca-lock, `ListQueuedBatch` & `RepublishMissingQueued` §29.4), `redisstreams` maintenance (`XPENDING`, guarded `XCLAIM`, `XRANGE`, `XINFO CONSUMERS`, `XGROUP DELCONSUMER`), `internal/application/scheduler`, `internal/application/reaper` (termasuk metrik & backoff `antriaga_pel_undecodable`), serta `internal/application/reconciler`.
+- **Race-Injection & Recovery Integration Tests:** `tests/integration/recovery_test.go` memverifikasi scheduler, matriks race-injection §29.3 (expired lease fencing, concurrent reapers, lock-wait expiry boundary, `queued` PEL recovery tanpa menaikkan `attempts`, failed `retrying` ACK), reconciler `XRANGE`, dan `NOGROUP` konkuren.
+- **Portfolio Deliverables (`a`, `b`, `c`, `d`, `f`, `g`, `i`):**
+  - `scripts/demo-crash.ps1` (demo crash 1 perintah: `SIGKILL` worker → 12/12 `completed`, 0 job hilang).
+  - `cmd/loadgen` & `scripts/bench.ps1` (benchmark 200 job Antriaga 1 vs 5 worker + baseline wajib MySQL-only `SKIP LOCKED`).
+  - Profil `obs` (`deployments/prometheus/{prometheus,alerts}.yml`, `deployments/grafana/provisioning/*`, `deployments/grafana/dashboards/antriaga-overview.json`).
+  - `scripts/backup-restore-test.ps1` (backup/restore MySQL `antriaga` → `antriaga_restore_test`, `dump=0.73s`, `restore/RTO=1.50s`).
+  - `README.md` (portofolio), `README.en.md` (English), dan `docs/architecture/comparison-and-interview.md` berbasis angka ukur nyata.
 
 ## Unreleased — Milestone 2 Implementation (M2-1 & M2-2, `feat/phase-2-m2`)
 
