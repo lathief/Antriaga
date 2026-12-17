@@ -1,0 +1,72 @@
+{
+  "annotations": { "list": [] },
+  "editable": true,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 0,
+  "id": null,
+  "links": [],
+  "liveNow": false,
+  "panels": [
+    {
+      "id": 1,
+      "title": "Job Throughput (rate/s)",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+      "targets": [
+        { "expr": "sum by (type) (rate(antriaga_jobs_created_total[1m]))", "legendFormat": "created {{type}}" },
+        { "expr": "sum by (type) (rate(antriaga_jobs_completed_total[1m]))", "legendFormat": "completed {{type}}" },
+        { "expr": "sum by (type) (rate(antriaga_jobs_retried_total[1m]))", "legendFormat": "retried {{type}}" },
+        { "expr": "sum by (type) (rate(antriaga_jobs_dead_total[1m]))", "legendFormat": "dead {{type}}" }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Queue Depth & Outbox Pending",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+      "targets": [
+        { "expr": "antriaga_queue_depth", "legendFormat": "stream {{queue}}" },
+        { "expr": "antriaga_outbox_pending", "legendFormat": "outbox {{queue}}" }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Oldest Pending Outbox (seconds)",
+      "type": "stat",
+      "gridPos": { "h": 6, "w": 6, "x": 0, "y": 8 },
+      "targets": [
+        { "expr": "antriaga_outbox_oldest_pending_seconds", "legendFormat": "oldest_s" }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Worker In-Flight & Free Slots",
+      "type": "timeseries",
+      "gridPos": { "h": 6, "w": 10, "x": 6, "y": 8 },
+      "targets": [
+        { "expr": "antriaga_worker_inflight", "legendFormat": "inflight {{queue}}" },
+        { "expr": "antriaga_worker_available_slots", "legendFormat": "available_slots" }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "Reliability Counters (Lease Lost / Undecodable / Ack Errors)",
+      "type": "timeseries",
+      "gridPos": { "h": 6, "w": 8, "x": 16, "y": 8 },
+      "targets": [
+        { "expr": "increase(antriaga_worker_lease_lost_total[5m])", "legendFormat": "lease_lost {{queue}}" },
+        { "expr": "increase(antriaga_pel_undecodable[5m])", "legendFormat": "pel_undecodable {{queue}}" },
+        { "expr": "increase(antriaga_redis_ack_errors_total[5m])", "legendFormat": "ack_errors {{queue}}" }
+      ]
+    }
+  ],
+  "refresh": "5s",
+  "schemaVersion": 39,
+  "style": "dark",
+  "tags": ["antriaga"],
+  "templating": { "list": [] },
+  "time": { "from": "now-15m", "to": "now" },
+  "title": "Antriaga Overview",
+  "uid": "antriaga-overview",
+  "version": 1
+}

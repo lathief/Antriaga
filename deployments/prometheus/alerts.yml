@@ -1,0 +1,47 @@
+groups:
+  - name: antriaga-core
+    rules:
+      - alert: AntriagaOutboxOldestPendingHigh
+        expr: antriaga_outbox_oldest_pending_seconds > 30
+        for: 30s
+        labels:
+          severity: warning
+        annotations:
+          summary: "Outbox oldest pending event exceeds 30s"
+          description: "Dispatcher may be lagging or Redis publish is failing."
+
+      - alert: AntriagaWorkerLeaseLostDetected
+        expr: increase(antriaga_worker_lease_lost_total[5m]) > 0
+        for: 0m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Worker lost DB lease during execution"
+          description: "One or more workers exceeded lease TTL or lost fencing token."
+
+      - alert: AntriagaPELUndecodableDetected
+        expr: increase(antriaga_pel_undecodable[5m]) > 0
+        for: 0m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Undecodable Redis Stream envelope in PEL"
+          description: "Poison/undecodable message left in PEL for operator inspection."
+
+      - alert: AntriagaQueueDepthHigh
+        expr: sum by (queue) (antriaga_queue_depth) > 5000
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Redis queue depth exceeds 5000"
+          description: "Queue {{ $labels.queue }} backlog is growing faster than workers drain it."
+
+      - alert: AntriagaRedisPublishErrors
+        expr: increase(antriaga_redis_publish_errors_total[5m]) > 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Outbox dispatcher failed publishing to Redis"
+          description: "Check Redis availability and OUTBOX_PUBLISH_TIMEOUT."

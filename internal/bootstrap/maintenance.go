@@ -15,6 +15,9 @@ import (
 	"github.com/lathief/Antriaga/internal/adapters/outbound/system"
 	"github.com/lathief/Antriaga/internal/application/dispatcher"
 	"github.com/lathief/Antriaga/internal/application/ports"
+	"github.com/lathief/Antriaga/internal/application/reaper"
+	"github.com/lathief/Antriaga/internal/application/reconciler"
+	"github.com/lathief/Antriaga/internal/application/scheduler"
 	"github.com/lathief/Antriaga/internal/domain"
 	"github.com/lathief/Antriaga/internal/platform/config"
 	"github.com/lathief/Antriaga/internal/platform/logger"
@@ -43,6 +46,14 @@ func (a dispatcherMetricsAdapter) SetQueueDepth(queue string, depth int64) {
 	a.m.QueueDepth.WithLabelValues(queue).Set(float64(depth))
 }
 
+type reaperMetricsAdapter struct {
+	m *metrics.MaintenanceMetrics
+}
+
+func (a reaperMetricsAdapter) IncPELUndecodable(queue string) {
+	a.m.PELUndecodable.WithLabelValues(queue).Inc()
+}
+
 // RunMaintenance runs the Antriaga maintenance process (dispatcher in M2; scheduler + reaper added in M3).
 func RunMaintenance(ctx context.Context) error {
 	cfg, err := config.LoadMaintenanceFromEnv()
@@ -64,6 +75,36 @@ func RunMaintenance(ctx context.Context) error {
 	dispLog := logger.New(logger.Options{
 		Service:         cfg.AppName,
 		Component:       "dispatcher",
+		Environment:     cfg.AppEnv,
+		Version:         cfg.Version,
+		InstanceID:      instanceID,
+		Level:           cfg.LogLevel,
+		IncludeSource:   cfg.LogIncludeSource,
+		MaxMessageBytes: cfg.LogMaxMessageBytes,
+	})
+	schedLog := logger.New(logger.Options{
+		Service:         cfg.AppName,
+		Component:       "scheduler",
+		Environment:     cfg.AppEnv,
+		Version:         cfg.Version,
+		InstanceID:      instanceID,
+		Level:           cfg.LogLevel,
+		IncludeSource:   cfg.LogIncludeSource,
+		MaxMessageBytes: cfg.LogMaxMessageBytes,
+	})
+	reaperLog := logger.New(logger.Options{
+		Service:         cfg.AppName,
+		Component:       "reaper",
+		Environment:     cfg.AppEnv,
+		Version:         cfg.Version,
+		InstanceID:      instanceID,
+		Level:           cfg.LogLevel,
+		IncludeSource:   cfg.LogIncludeSource,
+		MaxMessageBytes: cfg.LogMaxMessageBytes,
+	})
+	reconLog := logger.New(logger.Options{
+		Service:         cfg.AppName,
+		Component:       "reconciler",
 		Environment:     cfg.AppEnv,
 		Version:         cfg.Version,
 		InstanceID:      instanceID,
@@ -101,10 +142,13 @@ func RunMaintenance(ctx context.Context) error {
 
 	maintMetrics := metrics.NewMaintenanceMetrics()
 	outboxStore := mysql.NewOutboxStore(db)
+	maintStore := mysql.NewMaintenanceStore(db)
+	idGen := system.UUIDv7Generator{}
+
 	dispSvc := dispatcher.NewService(
 		outboxStore,
 		rdb,
-		system.UUIDv7Generator{},
+		idGen,
 		dispLog,
 		dispatcherMetricsAdapter{m: maintMetrics},
 		dispatcher.Config{
@@ -113,6 +157,40 @@ func RunMaintenance(ctx context.Context) error {
 			LeaseTTL:       cfg.OutboxLeaseTTL,
 			PublishTimeout: cfg.OutboxPublishTimeout,
 			Queues:         CoreMVPQueues,
+		},
+	)
+	schedSvc := scheduler.NewService(
+		maintStore,
+		idGen,
+		schedLog,
+		scheduler.Config{
+			PollInterval: cfg.SchedulerInterval,
+			BatchSize:    100,
+		},
+	)
+	reaperSvc := reaper.NewService(
+		maintStore,
+		rdb,
+		idGen,
+		reaperLog,
+		reaperMetricsAdapter{m: maintMetrics},
+		reaper.Config{
+			ConsumerID:   "reaper-" + instanceID,
+			PollInterval: cfg.ReaperInterval,
+			MinIdle:      cfg.ReaperMinIdle,
+			ConsumerIdle: cfg.ReaperConsumerIdle,
+			BatchSize:    100,
+			Queues:       CoreMVPQueues,
+		},
+	)
+	reconSvc := reconciler.NewService(
+		maintStore,
+		rdb,
+		idGen,
+		reconLog,
+		reconciler.Config{
+			PollInterval: cfg.ReconcilerInterval,
+			BatchSize:    100,
 		},
 	)
 
@@ -129,10 +207,22 @@ func RunMaintenance(ctx context.Context) error {
 	)
 
 	var wg sync.WaitGroup
-	wg.Add(1)
+	wg.Add(4)
 	go func() {
 		defer wg.Done()
 		_ = dispSvc.Run(ctx)
+	}()
+	go func() {
+		defer wg.Done()
+		_ = schedSvc.Run(ctx)
+	}()
+	go func() {
+		defer wg.Done()
+		_ = reaperSvc.Run(ctx)
+	}()
+	go func() {
+		defer wg.Done()
+		_ = reconSvc.Run(ctx)
 	}()
 
 	<-ctx.Done()

@@ -41,4 +41,14 @@ const (
 	EventJobDead              = "job.dead"
 	EventWorkerHandlerPanic   = "worker.handler_panic"
 	EventWorkerLeaseLost      = "worker.lease_lost"
+
+	// Maintenance scheduler, reaper & reconciler events (§16.3, §29).
+	EventSchedulerJobReleased        = "scheduler.job_released"
+	EventReaperMessageReclaimed      = "reaper.message_reclaimed"
+	EventReaperJobRecovered          = "reaper.job_recovered"
+	EventReaperJobDead               = "reaper.job_dead"
+	EventReaperAckOnly               = "reaper.ack_only"
+	EventReaperConsumerDeleted       = "reaper.consumer_deleted"
+	EventReconcilerJobRepublished    = "reconciler.job_republished"
+	EventReconcilerInvariantViolated = "reconciler.invariant_violation"
 )
