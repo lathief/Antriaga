@@ -1,7 +1,7 @@
 // @title Antriaga API
 // @version 1.0
 // @description Distributed background job processing API.
-// @BasePath /api/v1
+// @BasePath /
 // @schemes http https
 // @securityDefinitions.apikey ApiKeyAuth
 // @in header

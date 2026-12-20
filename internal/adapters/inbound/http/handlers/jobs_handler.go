@@ -55,10 +55,12 @@ func NewJobsHandler(creator JobCreator, querier JobQuerier, m *metrics.APIMetric
 // @Produce json
 // @Security ApiKeyAuth
 // @Param Idempotency-Key header string false "Optional 1..150 printable ASCII key without spaces (case-sensitive, per client)"
+// @Param X-Request-ID header string false "Optional 1..128 printable ASCII correlation ID (0x21..0x7E)"
 // @Param request body dto.CreateJobRequest true "Job creation payload"
 // @Success 202 {object} dto.JobResponse
 // @Header 202 {string} Location "Relative URL of the created or replayed job (/api/v1/jobs/{id})"
 // @Header 202 {string} Idempotency-Replayed "Present with value 'true' when returning an existing idempotent job"
+// @Header 202 {string} X-Request-ID "Request correlation ID"
 // @Failure 400 {object} dto.ErrorResponse
 // @Failure 401 {object} dto.ErrorResponse
 // @Failure 403 {object} dto.ErrorResponse
@@ -66,8 +68,9 @@ func NewJobsHandler(creator JobCreator, querier JobQuerier, m *metrics.APIMetric
 // @Failure 413 {object} dto.ErrorResponse
 // @Failure 422 {object} dto.ErrorResponse
 // @Failure 429 {object} dto.ErrorResponse
+// @Failure 500 {object} dto.ErrorResponse
 // @Failure 503 {object} dto.ErrorResponse
-// @Router /jobs [post]
+// @Router /api/v1/jobs [post]
 func (h *JobsHandler) CreateJob(c fiber.Ctx) error {
 	principal, ok := middleware.GetPrincipal(c)
 	if !ok {
@@ -119,12 +122,17 @@ func (h *JobsHandler) CreateJob(c fiber.Ctx) error {
 // @Tags Jobs
 // @Produce json
 // @Security ApiKeyAuth
+// @Param X-Request-ID header string false "Optional 1..128 printable ASCII correlation ID (0x21..0x7E)"
 // @Param id path string true "Job ID (UUIDv7)"
 // @Success 200 {object} dto.JobResponse
+// @Header 200 {string} X-Request-ID "Request correlation ID"
 // @Failure 401 {object} dto.ErrorResponse
 // @Failure 403 {object} dto.ErrorResponse
 // @Failure 404 {object} dto.ErrorResponse
-// @Router /jobs/{id} [get]
+// @Failure 429 {object} dto.ErrorResponse
+// @Failure 500 {object} dto.ErrorResponse
+// @Failure 503 {object} dto.ErrorResponse
+// @Router /api/v1/jobs/{id} [get]
 func (h *JobsHandler) GetJob(c fiber.Ctx) error {
 	principal, ok := middleware.GetPrincipal(c)
 	if !ok {
@@ -147,16 +155,21 @@ func (h *JobsHandler) GetJob(c fiber.Ctx) error {
 // @Tags Jobs
 // @Produce json
 // @Security ApiKeyAuth
+// @Param X-Request-ID header string false "Optional 1..128 printable ASCII correlation ID (0x21..0x7E)"
 // @Param queue query string false "Queue name filter (email, webhook)"
 // @Param status query string false "Job status filter"
 // @Param page query int false "Page number (>= 1)" default(1)
 // @Param limit query int false "Page size (1..100)" default(20)
 // @Success 200 {object} dto.JobListResponse
+// @Header 200 {string} X-Request-ID "Request correlation ID"
 // @Failure 400 {object} dto.ErrorResponse
 // @Failure 401 {object} dto.ErrorResponse
 // @Failure 403 {object} dto.ErrorResponse
 // @Failure 422 {object} dto.ErrorResponse
-// @Router /jobs [get]
+// @Failure 429 {object} dto.ErrorResponse
+// @Failure 500 {object} dto.ErrorResponse
+// @Failure 503 {object} dto.ErrorResponse
+// @Router /api/v1/jobs [get]
 func (h *JobsHandler) ListJobs(c fiber.Ctx) error {
 	principal, ok := middleware.GetPrincipal(c)
 	if !ok {
@@ -205,12 +218,17 @@ func (h *JobsHandler) ListJobs(c fiber.Ctx) error {
 // @Tags Jobs
 // @Produce json
 // @Security ApiKeyAuth
+// @Param X-Request-ID header string false "Optional 1..128 printable ASCII correlation ID (0x21..0x7E)"
 // @Param id path string true "Job ID (UUIDv7)"
 // @Success 200 {object} dto.AttemptListResponse
+// @Header 200 {string} X-Request-ID "Request correlation ID"
 // @Failure 401 {object} dto.ErrorResponse
 // @Failure 403 {object} dto.ErrorResponse
 // @Failure 404 {object} dto.ErrorResponse
-// @Router /jobs/{id}/attempts [get]
+// @Failure 429 {object} dto.ErrorResponse
+// @Failure 500 {object} dto.ErrorResponse
+// @Failure 503 {object} dto.ErrorResponse
+// @Router /api/v1/jobs/{id}/attempts [get]
 func (h *JobsHandler) GetJobAttempts(c fiber.Ctx) error {
 	principal, ok := middleware.GetPrincipal(c)
 	if !ok {

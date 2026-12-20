@@ -65,13 +65,13 @@ func NewRouter(cfg config.APIConfig, log *slog.Logger, deps RouterDeps) *fiber.A
 		jobsHandler := handlers.NewJobsHandler(deps.JobCreator, deps.JobQuerier, deps.Metrics)
 		v1 := app.Group("/api/v1",
 			middleware.PreAuthIPRateLimit(deps.PreAuthLimiter),
-			middleware.Auth(deps.Auth, cfg.AuthMaxAPIKeyLength),
+			middleware.Auth(deps.Auth, cfg.AuthMaxAPIKeyLength, deps.Metrics),
 			middleware.ClientRateLimit(deps.ClientLimiter),
 		)
-		v1.Post("/jobs", middleware.RequireScope(domain.ScopeJobsCreate), jobsHandler.CreateJob)
-		v1.Get("/jobs", middleware.RequireScope(domain.ScopeJobsRead), jobsHandler.ListJobs)
-		v1.Get("/jobs/:id", middleware.RequireScope(domain.ScopeJobsRead), jobsHandler.GetJob)
-		v1.Get("/jobs/:id/attempts", middleware.RequireScope(domain.ScopeJobsRead), jobsHandler.GetJobAttempts)
+		v1.Post("/jobs", middleware.RequireScope(domain.ScopeJobsCreate, deps.Metrics), jobsHandler.CreateJob)
+		v1.Get("/jobs", middleware.RequireScope(domain.ScopeJobsRead, deps.Metrics), jobsHandler.ListJobs)
+		v1.Get("/jobs/:id", middleware.RequireScope(domain.ScopeJobsRead, deps.Metrics), jobsHandler.GetJob)
+		v1.Get("/jobs/:id/attempts", middleware.RequireScope(domain.ScopeJobsRead, deps.Metrics), jobsHandler.GetJobAttempts)
 	}
 
 	return app

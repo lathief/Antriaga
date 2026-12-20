@@ -15,53 +15,7 @@ const docTemplate = `{
     "host": "{{.Host}}",
     "basePath": "{{.BasePath}}",
     "paths": {
-        "/health/live": {
-            "get": {
-                "description": "Returns 200 OK when the API process is alive (independent of MySQL and Redis).",
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "Health"
-                ],
-                "summary": "Liveness probe",
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/dto.HealthLiveResponse"
-                        }
-                    }
-                }
-            }
-        },
-        "/health/ready": {
-            "get": {
-                "description": "Checks MySQL connectivity and shutdown draining state. Redis degradation returns 200 degraded because API submission remains available via MySQL outbox.",
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "Health"
-                ],
-                "summary": "Readiness probe",
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/dto.HealthReadyResponse"
-                        }
-                    },
-                    "503": {
-                        "description": "Service Unavailable",
-                        "schema": {
-                            "$ref": "#/definitions/dto.HealthReadyResponse"
-                        }
-                    }
-                }
-            }
-        },
-        "/jobs": {
+        "/api/v1/jobs": {
             "get": {
                 "security": [
                     {
@@ -77,6 +31,12 @@ const docTemplate = `{
                 ],
                 "summary": "List client jobs",
                 "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Optional 1..128 printable ASCII correlation ID (0x21..0x7E)",
+                        "name": "X-Request-ID",
+                        "in": "header"
+                    },
                     {
                         "type": "string",
                         "description": "Queue name filter (email, webhook)",
@@ -109,6 +69,12 @@ const docTemplate = `{
                         "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/dto.JobListResponse"
+                        },
+                        "headers": {
+                            "X-Request-ID": {
+                                "type": "string",
+                                "description": "Request correlation ID"
+                            }
                         }
                     },
                     "400": {
@@ -131,6 +97,24 @@ const docTemplate = `{
                     },
                     "422": {
                         "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
                         "schema": {
                             "$ref": "#/definitions/dto.ErrorResponse"
                         }
@@ -162,6 +146,12 @@ const docTemplate = `{
                         "in": "header"
                     },
                     {
+                        "type": "string",
+                        "description": "Optional 1..128 printable ASCII correlation ID (0x21..0x7E)",
+                        "name": "X-Request-ID",
+                        "in": "header"
+                    },
+                    {
                         "description": "Job creation payload",
                         "name": "request",
                         "in": "body",
@@ -185,6 +175,10 @@ const docTemplate = `{
                             "Location": {
                                 "type": "string",
                                 "description": "Relative URL of the created or replayed job (/api/v1/jobs/{id})"
+                            },
+                            "X-Request-ID": {
+                                "type": "string",
+                                "description": "Request correlation ID"
                             }
                         }
                     },
@@ -230,6 +224,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/dto.ErrorResponse"
                         }
                     },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
                     "503": {
                         "description": "Service Unavailable",
                         "schema": {
@@ -239,7 +239,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/jobs/{id}": {
+        "/api/v1/jobs/{id}": {
             "get": {
                 "security": [
                     {
@@ -257,6 +257,12 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "string",
+                        "description": "Optional 1..128 printable ASCII correlation ID (0x21..0x7E)",
+                        "name": "X-Request-ID",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
                         "description": "Job ID (UUIDv7)",
                         "name": "id",
                         "in": "path",
@@ -268,6 +274,12 @@ const docTemplate = `{
                         "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/dto.JobResponse"
+                        },
+                        "headers": {
+                            "X-Request-ID": {
+                                "type": "string",
+                                "description": "Request correlation ID"
+                            }
                         }
                     },
                     "401": {
@@ -287,11 +299,29 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/dto.ErrorResponse"
                         }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
                     }
                 }
             }
         },
-        "/jobs/{id}/attempts": {
+        "/api/v1/jobs/{id}/attempts": {
             "get": {
                 "security": [
                     {
@@ -309,6 +339,12 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "string",
+                        "description": "Optional 1..128 printable ASCII correlation ID (0x21..0x7E)",
+                        "name": "X-Request-ID",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
                         "description": "Job ID (UUIDv7)",
                         "name": "id",
                         "in": "path",
@@ -320,6 +356,12 @@ const docTemplate = `{
                         "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/dto.AttemptListResponse"
+                        },
+                        "headers": {
+                            "X-Request-ID": {
+                                "type": "string",
+                                "description": "Request correlation ID"
+                            }
                         }
                     },
                     "401": {
@@ -338,6 +380,70 @@ const docTemplate = `{
                         "description": "Not Found",
                         "schema": {
                             "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/health/live": {
+            "get": {
+                "description": "Returns 200 OK when the API process is alive (independent of MySQL and Redis).",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Health"
+                ],
+                "summary": "Liveness probe",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.HealthLiveResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/health/ready": {
+            "get": {
+                "description": "Checks MySQL connectivity and shutdown draining state. Redis degradation returns 200 degraded because API submission remains available via MySQL outbox.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Health"
+                ],
+                "summary": "Readiness probe",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.HealthReadyResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/dto.HealthReadyResponse"
                         }
                     }
                 }
@@ -386,6 +492,10 @@ const docTemplate = `{
         },
         "dto.CreateJobRequest": {
             "type": "object",
+            "required": [
+                "payload",
+                "type"
+            ],
             "properties": {
                 "max_attempts": {
                     "type": "integer",
@@ -603,7 +713,7 @@ const docTemplate = `{
 var SwaggerInfo = &swag.Spec{
 	Version:          "1.0",
 	Host:             "",
-	BasePath:         "/api/v1",
+	BasePath:         "/",
 	Schemes:          []string{"http", "https"},
 	Title:            "Antriaga API",
 	Description:      "Distributed background job processing API.",

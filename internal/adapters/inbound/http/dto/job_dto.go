@@ -9,10 +9,10 @@ import (
 
 // CreateJobRequest documents the POST /api/v1/jobs request body for Swaggo.
 type CreateJobRequest struct {
-	Type           string          `json:"type" example:"email.send"`
+	Type           string          `json:"type" binding:"required" example:"email.send"`
 	Queue          string          `json:"queue,omitempty" example:"email"`
 	PayloadVersion uint16          `json:"payload_version,omitempty" example:"1"`
-	Payload        json.RawMessage `json:"payload" swaggertype:"object"`
+	Payload        json.RawMessage `json:"payload" binding:"required" swaggertype:"object"`
 	MaxAttempts    int             `json:"max_attempts,omitempty" example:"5"`
 	ScheduledAt    *time.Time      `json:"scheduled_at,omitempty" example:"2030-01-01T00:00:00Z"`
 }

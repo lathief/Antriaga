@@ -29,7 +29,8 @@ try {
         $content = $content -replace "(?m)^API_RATE_LIMIT_PER_CLIENT_RPS=.*$", "API_RATE_LIMIT_PER_CLIENT_RPS=5000"
         if ($content -notmatch "API_RATE_LIMIT_PER_CLIENT_RPS=") { $content += "`nAPI_RATE_LIMIT_PER_CLIENT_RPS=5000`n" }
         $content = $content -replace "(?m)^API_MAX_OUTSTANDING_PER_CLIENT=.*$", "API_MAX_OUTSTANDING_PER_CLIENT=20000"
-        $content = $content -replace "(?m)^API_GLOBAL_BACKPRESSURE_THRESHOLD=.*$", "API_GLOBAL_BACKPRESSURE_THRESHOLD=50000"
+        $content = $content -replace "(?m)^API_OUTSTANDING_HIGH_WATERMARK=.*$", "API_OUTSTANDING_HIGH_WATERMARK=50000"
+        $content = $content -replace "(?m)^API_OUTBOX_HIGH_WATERMARK=.*$", "API_OUTBOX_HIGH_WATERMARK=50000"
         Set-Content -Path $EnvFile -Value $content -Encoding UTF8 -NoNewline
     }
 

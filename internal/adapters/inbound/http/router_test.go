@@ -304,5 +304,7 @@ func TestJobsEndpoints_ContractsHeadersErrorsMetricsAndSwagger(t *testing.T) {
 	swagBody, _ := io.ReadAll(resp.Body)
 	_ = resp.Body.Close()
 	require.Contains(t, string(swagBody), `"swagger": "2.0"`)
-	require.Contains(t, string(swagBody), `"/jobs"`)
+	require.Contains(t, string(swagBody), `"basePath": "/"`)
+	require.Contains(t, string(swagBody), `"/api/v1/jobs"`)
+	require.Contains(t, string(swagBody), `"/health/live"`)
 }

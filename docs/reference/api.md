@@ -4,7 +4,7 @@
 **Prefix:** `/api/v1`  
 **Headers:** `X-API-Key` (wajib untuk `/api/v1/*`), `Content-Type: application/json` untuk POST; `Idempotency-Key` opsional; `X-Request-ID` opsional (1–128 byte ASCII tercetak `0x21..0x7E`; bila kosong/tidak valid server membuat `req-<UUIDv7>` dan selalu mengembalikannya di header respons `X-Request-ID`).
 
-> Spesifikasi machine-readable yang digenerate dari handler dan DTO nyata tersedia di [docs/swagger.json](../../docs/swagger.json) dan [docs/swagger.yaml](../../docs/swagger.yaml) (`swag@v1.16.6`). Swagger UI opsional pada `/swagger/index.html` saat `ENABLE_SWAGGER=true` dan harus dibatasi untuk akses operator. *(Catatan: anotasi Swaggo memakai `@BasePath /api/v1`, tetapi di router Fiber aktual `GET /health/live` dan `GET /health/ready` terpasang di root `/` tanpa prefix `/api/v1`.)*
+> Spesifikasi machine-readable yang digenerate dari handler dan DTO nyata tersedia di [docs/swagger.json](../../docs/swagger.json) dan [docs/swagger.yaml](../../docs/swagger.yaml) (`swag@v1.16.6`). Swagger UI opsional pada `/swagger/index.html` saat `ENABLE_SWAGGER=true` dan harus dibatasi untuk akses operator.
 
 ## Endpoint MVP
 

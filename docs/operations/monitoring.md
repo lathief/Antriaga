@@ -43,7 +43,7 @@ Perintah mengasumsikan `jq` tersedia dan semua service menulis JSONL tanpa non-J
 |---|---|---|---|
 | `antriaga_jobs_created_total` | Counter `{type, queue}` | `api` (`:8080`) | Job diterima |
 | `antriaga_api_rejected_total` | Counter `{reason}` | `api` (`:8080`) | Request ditolak (rate limit/backpressure/validasi) |
-| `antriaga_api_auth_failed_total` | Counter `{reason}` | `api` (`:8080`) | Terdaftar di registry metrik *(catatan: belum di-increment di middleware auth saat ini)* |
+| `antriaga_api_auth_failed_total` | Counter `{reason}` | `api` (`:8080`) | Penolakan autentikasi/otorisasi API (`missing_key`, `duplicate_key`, `invalid_key_length`, `invalid_key`, `backend_unavailable`, `insufficient_scope`) |
 | `antriaga_outbox_pending` | Gauge `{queue}` | `maintenance` (`:9100`) | Jumlah event outbox pending per queue |
 | `antriaga_outbox_oldest_pending_seconds` | Gauge `{queue}` | `maintenance` (`:9100`) | Usia event outbox pending tertua |
 | `antriaga_queue_depth` | Gauge `{queue}` | `maintenance` (`:9100`) | Panjang stream Redis (`XLEN`) per queue |

@@ -18,7 +18,6 @@ const (
 	EventAPIKeyAuthFailed = "api_key.auth_failed"
 	EventJobAccepted      = "job.accepted"
 	EventJobReplayed      = "job.replayed"
-	EventJobRejected      = "job.rejected"
 	EventDBCommitFailed   = "db.commit_failed"
 
 	// Outbox dispatcher events (§16.3).

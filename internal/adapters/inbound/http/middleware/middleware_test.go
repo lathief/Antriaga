@@ -16,6 +16,7 @@ import (
 	"github.com/lathief/Antriaga/internal/application/authentication"
 	"github.com/lathief/Antriaga/internal/application/capacity"
 	"github.com/lathief/Antriaga/internal/domain"
+	"github.com/lathief/Antriaga/internal/platform/metrics"
 	"github.com/stretchr/testify/require"
 )
 
@@ -46,19 +47,20 @@ func TestAuthScopeAndRateLimitMiddleware(t *testing.T) {
 			Scopes:   []string{domain.ScopeJobsRead},
 		},
 	}
-	preAuthLimiter := capacity.NewLocalTokenBucketLimiter(5, 100, clk)
+	preAuthLimiter := capacity.NewLocalTokenBucketLimiter(6, 100, clk)
 	clientLimiter := capacity.NewLocalTokenBucketLimiter(2, 100, clk)
+	apiMetrics := metrics.NewAPIMetrics()
 
 	app := fiber.New()
 	app.Use(middleware.RequestID())
 	app.Use(middleware.PreAuthIPRateLimit(preAuthLimiter))
-	app.Use(middleware.Auth(auth, 256))
+	app.Use(middleware.Auth(auth, 256, apiMetrics))
 	app.Use(middleware.ClientRateLimit(clientLimiter))
-	app.Get("/read", middleware.RequireScope(domain.ScopeJobsRead), func(c fiber.Ctx) error {
+	app.Get("/read", middleware.RequireScope(domain.ScopeJobsRead, apiMetrics), func(c fiber.Ctx) error {
 		p, _ := middleware.GetPrincipal(c)
 		return c.JSON(fiber.Map{"client_id": p.ClientID})
 	})
-	app.Post("/write", middleware.RequireScope(domain.ScopeJobsCreate), func(c fiber.Ctx) error {
+	app.Post("/write", middleware.RequireScope(domain.ScopeJobsCreate, apiMetrics), func(c fiber.Ctx) error {
 		return c.SendStatus(fiber.StatusAccepted)
 	})
 
@@ -108,7 +110,17 @@ func TestAuthScopeAndRateLimitMiddleware(t *testing.T) {
 	require.Equal(t, http.StatusOK, resp.StatusCode)
 	_ = resp.Body.Close()
 
-	// Pre-auth IP bucket exhausted (5 requests already sent) -> 429 BEFORE auth DB call
+	// Invalid API key returned by Authenticator -> 401 + invalid_key metric
+	auth.err = domain.ErrInvalidAPIKey
+	badReq := httptest.NewRequest(http.MethodGet, "/read", nil)
+	badReq.Header.Set(middleware.HeaderAPIKey, "ant_test_key_wrongsecret123456")
+	resp, err = app.Test(badReq)
+	require.NoError(t, err)
+	require.Equal(t, http.StatusUnauthorized, resp.StatusCode)
+	_ = resp.Body.Close()
+	auth.err = nil
+
+	// Pre-auth IP bucket exhausted (6 requests already sent) -> 429 BEFORE auth DB call
 	beforePreAuth := auth.calls.Load()
 	floodReq := httptest.NewRequest(http.MethodGet, "/read", nil)
 	floodReq.Header.Set(middleware.HeaderAPIKey, "ant_test_random_1234567890123456")
@@ -118,13 +130,23 @@ func TestAuthScopeAndRateLimitMiddleware(t *testing.T) {
 	require.NotEmpty(t, resp.Header.Get("Retry-After"))
 	require.Equal(t, beforePreAuth, auth.calls.Load(), "pre-auth IP limiter must stop flood before auth DB lookup")
 	_ = resp.Body.Close()
+
+	rec := httptest.NewRecorder()
+	apiMetrics.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	metricsOut := rec.Body.String()
+	require.Contains(t, metricsOut, `antriaga_api_auth_failed_total{reason="missing_key"} 1`)
+	require.Contains(t, metricsOut, `antriaga_api_auth_failed_total{reason="duplicate_key"} 1`)
+	require.Contains(t, metricsOut, `antriaga_api_auth_failed_total{reason="invalid_key_length"} 1`)
+	require.Contains(t, metricsOut, `antriaga_api_auth_failed_total{reason="insufficient_scope"} 1`)
+	require.Contains(t, metricsOut, `antriaga_api_auth_failed_total{reason="invalid_key"} 1`)
 }
 
 func TestAuthMiddleware_FailClosed503OnDBOutage(t *testing.T) {
 	auth := &stubAuth{err: authentication.ErrAuthBackendUnavailable}
+	apiMetrics := metrics.NewAPIMetrics()
 	app := fiber.New()
 	app.Use(middleware.RequestID())
-	app.Use(middleware.Auth(auth, 256))
+	app.Use(middleware.Auth(auth, 256, apiMetrics))
 	app.Get("/read", func(c fiber.Ctx) error { return c.SendStatus(fiber.StatusOK) })
 
 	req := httptest.NewRequest(http.MethodGet, "/read", nil)
@@ -138,4 +160,8 @@ func TestAuthMiddleware_FailClosed503OnDBOutage(t *testing.T) {
 	body, _ := io.ReadAll(resp.Body)
 	require.NoError(t, json.Unmarshal(body, &env))
 	require.Equal(t, "SERVICE_UNAVAILABLE", env.Error.Code)
+
+	rec := httptest.NewRecorder()
+	apiMetrics.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	require.Contains(t, rec.Body.String(), `antriaga_api_auth_failed_total{reason="backend_unavailable"} 1`)
 }

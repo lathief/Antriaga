@@ -10,55 +10,9 @@
         "contact": {},
         "version": "1.0"
     },
-    "basePath": "/api/v1",
+    "basePath": "/",
     "paths": {
-        "/health/live": {
-            "get": {
-                "description": "Returns 200 OK when the API process is alive (independent of MySQL and Redis).",
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "Health"
-                ],
-                "summary": "Liveness probe",
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/dto.HealthLiveResponse"
-                        }
-                    }
-                }
-            }
-        },
-        "/health/ready": {
-            "get": {
-                "description": "Checks MySQL connectivity and shutdown draining state. Redis degradation returns 200 degraded because API submission remains available via MySQL outbox.",
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "Health"
-                ],
-                "summary": "Readiness probe",
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/dto.HealthReadyResponse"
-                        }
-                    },
-                    "503": {
-                        "description": "Service Unavailable",
-                        "schema": {
-                            "$ref": "#/definitions/dto.HealthReadyResponse"
-                        }
-                    }
-                }
-            }
-        },
-        "/jobs": {
+        "/api/v1/jobs": {
             "get": {
                 "security": [
                     {
@@ -74,6 +28,12 @@
                 ],
                 "summary": "List client jobs",
                 "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Optional 1..128 printable ASCII correlation ID (0x21..0x7E)",
+                        "name": "X-Request-ID",
+                        "in": "header"
+                    },
                     {
                         "type": "string",
                         "description": "Queue name filter (email, webhook)",
@@ -106,6 +66,12 @@
                         "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/dto.JobListResponse"
+                        },
+                        "headers": {
+                            "X-Request-ID": {
+                                "type": "string",
+                                "description": "Request correlation ID"
+                            }
                         }
                     },
                     "400": {
@@ -128,6 +94,24 @@
                     },
                     "422": {
                         "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
                         "schema": {
                             "$ref": "#/definitions/dto.ErrorResponse"
                         }
@@ -159,6 +143,12 @@
                         "in": "header"
                     },
                     {
+                        "type": "string",
+                        "description": "Optional 1..128 printable ASCII correlation ID (0x21..0x7E)",
+                        "name": "X-Request-ID",
+                        "in": "header"
+                    },
+                    {
                         "description": "Job creation payload",
                         "name": "request",
                         "in": "body",
@@ -182,6 +172,10 @@
                             "Location": {
                                 "type": "string",
                                 "description": "Relative URL of the created or replayed job (/api/v1/jobs/{id})"
+                            },
+                            "X-Request-ID": {
+                                "type": "string",
+                                "description": "Request correlation ID"
                             }
                         }
                     },
@@ -227,6 +221,12 @@
                             "$ref": "#/definitions/dto.ErrorResponse"
                         }
                     },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
                     "503": {
                         "description": "Service Unavailable",
                         "schema": {
@@ -236,7 +236,7 @@
                 }
             }
         },
-        "/jobs/{id}": {
+        "/api/v1/jobs/{id}": {
             "get": {
                 "security": [
                     {
@@ -254,6 +254,12 @@
                 "parameters": [
                     {
                         "type": "string",
+                        "description": "Optional 1..128 printable ASCII correlation ID (0x21..0x7E)",
+                        "name": "X-Request-ID",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
                         "description": "Job ID (UUIDv7)",
                         "name": "id",
                         "in": "path",
@@ -265,6 +271,12 @@
                         "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/dto.JobResponse"
+                        },
+                        "headers": {
+                            "X-Request-ID": {
+                                "type": "string",
+                                "description": "Request correlation ID"
+                            }
                         }
                     },
                     "401": {
@@ -284,11 +296,29 @@
                         "schema": {
                             "$ref": "#/definitions/dto.ErrorResponse"
                         }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
                     }
                 }
             }
         },
-        "/jobs/{id}/attempts": {
+        "/api/v1/jobs/{id}/attempts": {
             "get": {
                 "security": [
                     {
@@ -306,6 +336,12 @@
                 "parameters": [
                     {
                         "type": "string",
+                        "description": "Optional 1..128 printable ASCII correlation ID (0x21..0x7E)",
+                        "name": "X-Request-ID",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
                         "description": "Job ID (UUIDv7)",
                         "name": "id",
                         "in": "path",
@@ -317,6 +353,12 @@
                         "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/dto.AttemptListResponse"
+                        },
+                        "headers": {
+                            "X-Request-ID": {
+                                "type": "string",
+                                "description": "Request correlation ID"
+                            }
                         }
                     },
                     "401": {
@@ -335,6 +377,70 @@
                         "description": "Not Found",
                         "schema": {
                             "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/health/live": {
+            "get": {
+                "description": "Returns 200 OK when the API process is alive (independent of MySQL and Redis).",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Health"
+                ],
+                "summary": "Liveness probe",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.HealthLiveResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/health/ready": {
+            "get": {
+                "description": "Checks MySQL connectivity and shutdown draining state. Redis degradation returns 200 degraded because API submission remains available via MySQL outbox.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Health"
+                ],
+                "summary": "Readiness probe",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.HealthReadyResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/dto.HealthReadyResponse"
                         }
                     }
                 }
@@ -383,6 +489,10 @@
         },
         "dto.CreateJobRequest": {
             "type": "object",
+            "required": [
+                "payload",
+                "type"
+            ],
             "properties": {
                 "max_attempts": {
                     "type": "integer",
