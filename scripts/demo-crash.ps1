@@ -33,8 +33,8 @@ try {
         $content = $content -replace "(?m)^DISPATCHER_INTERVAL=.*$", "DISPATCHER_INTERVAL=200ms"
         $content = $content -replace "(?m)^REAPER_INTERVAL=.*$", "REAPER_INTERVAL=2s"
         $content = $content -replace "(?m)^REAPER_MIN_IDLE=.*$", "REAPER_MIN_IDLE=4s"
-        $content = $content -replace "(?m)^WORKER_HEARTBEAT_INTERVAL=.*$", "WORKER_HEARTBEAT_INTERVAL=2s"
-        $content = $content -replace "(?m)^WORKER_LEASE_TTL=.*$", "WORKER_LEASE_TTL=8s"
+        $content = $content -replace "(?m)^JOB_HEARTBEAT_INTERVAL=.*$", "JOB_HEARTBEAT_INTERVAL=2s"
+        $content = $content -replace "(?m)^JOB_LEASE_TTL=.*$", "JOB_LEASE_TTL=8s"
         $content = $content -replace "(?m)^WORKER_CONCURRENCY=.*$", "WORKER_CONCURRENCY=2"
         Set-Content -Path $EnvFile -Value $content -Encoding UTF8 -NoNewline
     }
