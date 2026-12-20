@@ -12,13 +12,15 @@ Antriaga memakai **service-to-service API key**, bukan login user atau OAuth. Se
 
 ## Memberikan API key ke aplikasi
 
-Contoh perintah admin **yang direncanakan** (belum tentu tersedia hingga `cmd/admin` diimplementasikan):
+Gunakan admin CLI (`bin/admin` dari `make build`, atau `/app/admin` di dalam container Compose; teks bantuan CLI menampilkan nama program `antriaga-admin`):
 
 ```bash
-antriaga-admin clients create --code notification-service --name "Notification Service"
-antriaga-admin keys create --client notification-service --label primary \
+bin/admin clients create --code notification-service --name "Notification Service"
+bin/admin keys create --client notification-service --label primary \
   --scopes jobs:create,jobs:read --expires-in 90d
 ```
+
+Subperintah lain yang tersedia pada `cmd/admin`: `clients list`, `clients disable --code <code> --reason <reason>`, opsi `--allowed-job-types` / `--deny-all-job-types` saat `clients create`, `--out-file` pada `keys create`/`keys rotate`, serta `seed` (khusus `APP_ENV=local`, juga tersedia lewat `make seed`).
 
 Key berpola `ant_test_<key-id-uuid>_<random-secret>` untuk environment test atau `ant_live_...` untuk live. Teks tersebut ilustratif; jangan menyalin literal `<...>` sebagai credential. Secret random dibuat kriptografis, disimpan hanya sebagai keyed digest di DB, dan **ditampilkan sekali** ketika dibuat.
 
@@ -47,12 +49,12 @@ Semua data job dibatasi pada `client_id` yang diturunkan dari key; client tidak 
 3. Cabut key lama setelah masa overlap yang ditetapkan.
 4. Jika key bocor, **revoke segera tanpa overlap**, lalu kirim key baru.
 
-Contoh CLI rencana:
+Contoh penggunaan CLI:
 
 ```bash
-antriaga-admin keys list --client notification-service
-antriaga-admin keys rotate --key-id <KEY_ID> --overlap 24h
-antriaga-admin keys revoke --key-id <KEY_ID> --reason compromised
+bin/admin keys list --client notification-service
+bin/admin keys rotate --key-id <KEY_ID> --overlap 24h
+bin/admin keys revoke --key-id <KEY_ID> --reason compromised
 ```
 
 `keys list` hanya mengembalikan metadata; **plaintext tidak dapat ditampilkan lagi**. Jika hilang, buat key baru.
@@ -61,11 +63,11 @@ antriaga-admin keys revoke --key-id <KEY_ID> --reason compromised
 
 | Status | Makna |
 |---|---|
-| `401 INVALID_API_KEY` | Tidak ada key, key salah/revoked/expired, atau client disabled (pesan generik) |
-| `403 INSUFFICIENT_SCOPE` | Credential valid, tetapi action tidak diizinkan |
-| `404` | ID job tidak ada **atau bukan milik client** |
-| `429` | Terkena per-client rate/admission limit |
-| `503` | Auth DB tidak tersedia / service degraded, bukan bukti key invalid |
+| `401 INVALID_API_KEY` | Tidak ada key, header duplikat/terlalu panjang, key salah/revoked/expired, atau client disabled (pesan generik) |
+| `403 INSUFFICIENT_SCOPE` / `JOB_TYPE_NOT_ALLOWED` | Credential valid, tetapi scope kurang atau `type` tidak termasuk `allowed_job_types` client |
+| `404 JOB_NOT_FOUND` | ID job tidak ada **atau bukan milik client** |
+| `429 RATE_LIMITED` / `CLIENT_QUEUE_LIMIT_EXCEEDED` | Terkena pre-auth per-IP rate limit, per-client rate limit, atau kuota job aktif per client |
+| `503 SERVICE_UNAVAILABLE` / `SYSTEM_BACKPRESSURE` | Auth DB tidak tersedia (fail-closed, bukan bukti key invalid) atau sistem terkena backpressure global |
 
 Semua request ke `/api/v1/*` membutuhkan client key. Health endpoints terbuka secara terkontrol; `/metrics` dan `/swagger/*` harus dibatasi pada network operator.
 

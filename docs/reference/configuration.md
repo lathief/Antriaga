@@ -1,45 +1,45 @@
 # Referensi konfigurasi
 
-> Variabel berikut berasal dari `.env.example` pada design v4. **Default ini adalah starting values untuk diuji**, bukan benchmark atau konfigurasi production siap-pakai. Beberapa service memerlukan subset variabelnya masing-masing.
+> Variabel berikut diselaraskan langsung dengan loader konfigurasi aktual di [`internal/platform/config/config.go`](../../internal/platform/config/config.go) (`LoadAPI`, `LoadAdmin`, `LoadMaintenance`, `LoadWorker`) dan `.env.example`. **Default ini adalah starting values untuk pengembangan lokal/awal**, bukan konfigurasi produksi siap-pakai.
 
-| Area | Variable | Sample / purpose |
+| Area | Variable | Default kode & catatan per proses |
 |---|---|---|
-| Runtime | `APP_ENV`, `APP_NAME` | `local` / `antriaga`, pisahkan environment |
-| HTTP | `HTTP_ADDR` | `:8080` |
-| Swagger | `ENABLE_SWAGGER` | `true` untuk local; batasi di production |
-| Logging | `LOG_LEVEL`, `LOG_FORMAT`, `LOG_OUTPUT` | `debug` / `json` / `stdout` lokal; `info` / `json` / `stdout` produksi |
-| Logging | `LOG_INCLUDE_SOURCE`, `LOG_ACCESS_HEALTHCHECK`, `LOG_MAX_MESSAGE_BYTES` | `false`, `false`, `4096` (kebijakan wrapper logger) |
-| Database | `MYSQL_DSN` | Go MySQL DSN untuk proses aplikasi (`parseTime=true&loc=UTC`) |
-| Migrasi | `MYSQL_MIGRATION_URL` | URL `golang-migrate` menuju DB MySQL yang sama. Gunakan dari service `migrate` |
-| DB pool | `MYSQL_MAX_OPEN_CONNS`, `MYSQL_MAX_IDLE_CONNS`, `MYSQL_CONN_MAX_LIFETIME` | Default awal 30 / 10 / `30m`; sesuaikan `MYSQL_MAX_OPEN_CONNS` per proses (mis. Compose: API 25, worker 15, maintenance 10) |
-| Redis | `REDIS_ADDR`, `REDIS_PASSWORD`, `REDIS_DB` | Koneksi broker (pakai `--maxmemory-policy noeviction` pada Redis) |
-| Redis | `REDIS_CONSUMER_GROUP` | `antriaga-workers` |
-| Redis | `REDIS_STREAM_PREFIX` | `antriaga:queue:` |
-| Worker | `WORKER_CONCURRENCY` | 10 slot per instance |
-| Worker | `REDIS_CONSUME_BATCH_MAX` | 10, tidak melebihi slot tersedia |
-| Worker | `WORKER_SHUTDOWN_GRACE` | `30s`; pastikan `stop_grace_period` platform lebih besar (mis. `40s`) |
-| Worker | `PER_QUEUE_CONCURRENCY_<QUEUE>` | Opsional (pasca-pengukuran M3), dari [blueprint §28.1](../../SYSTEM_DESIGN.md). Membatasi slot per queue (mis. `PER_QUEUE_CONCURRENCY_EMAIL`) agar satu queue tidak memonopoli worker |
-| Observability | `METRICS_ADDR` | **Direncanakan.** Alamat listener `/metrics` dan liveness untuk proses non-API (`worker` dan `maintenance`), mis. `:9100`. Bind ke jaringan internal saja |
-| Retry | `JOB_DEFAULT_MAX_ATTEMPTS` | 5 |
-| Retry | `RETRY_BASE_DELAY`, `RETRY_MAX_DELAY` | `5s`, `15m` |
-| Retry | `RETRY_JITTER_PERCENT` | 20 |
-| Lease | `JOB_LEASE_TTL`, `JOB_HEARTBEAT_INTERVAL` | `90s`, `30s` |
-| Timeout | `JOB_EXECUTION_TIMEOUT` | `5m` |
-| Scheduling | `SCHEDULER_INTERVAL`, `DISPATCHER_INTERVAL`, `REAPER_INTERVAL` | `1s`, `500ms`, `15s` |
-| Outbox | `OUTBOX_LEASE_TTL`, `OUTBOX_PUBLISH_TIMEOUT` | `30s`, `5s`. Timeout publish harus positif dan lebih pendek dari TTL |
-| Recovery | `REAPER_MIN_IDLE` | `120s` initial |
-| Admission | `API_PREAUTH_RATE_LIMIT_PER_IP_RPS` | 50 RPS per IP sebelum auth middleware (cegah DB flood ke `api_keys`) |
-| Admission | `API_RATE_LIMIT_PER_CLIENT_RPS`, `API_RATE_LIMIT_MAX_CLIENTS` | 20 RPS per API replica dan paling banyak 10000 bucket lokal |
-| Admission | `API_MAX_OUTSTANDING_PER_CLIENT` | 1000 job aktif per client, termasuk scheduled dan retrying |
-| Admission | `API_OUTSTANDING_HIGH_WATERMARK`, `API_OUTBOX_HIGH_WATERMARK` | 20000 job aktif global atau 10000 outbox pending/publishing sebelum `503` |
-| Payload | `JOB_MAX_PAYLOAD_BYTES` | 262144 (256 KiB) |
-| Storage (M4) | `MINIO_ENDPOINT`, `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY`, `MINIO_BUCKET` | Opsional M4 (`report.generate`); bucket privat untuk object report dengan key buatan server |
-| Mock | `MOCK_MAILER_URL`, `MOCK_WEBHOOK_URL`, `MOCK_PAYMENT_URL` | Configured server-side target |
-| Mock | `MOCK_WEBHOOK_SIGNING_SECRET` | **Wajib dan rahasia** untuk worker & mock-webhook (HMAC-SHA256 `X-Antriaga-Signature`) |
-| Auth | `AUTH_KEY_PEPPER_B64` | **Wajib dan rahasia**, base64 32+ random bytes |
-| Auth | `API_KEY_ENVIRONMENT` | `test` atau `live` sesuai environment |
-| Auth | `API_KEY_DEFAULT_EXPIRY_DAYS` | 90 initial |
-| Auth | `AUTH_MAX_API_KEY_LENGTH` | 256 (max header length policy) |
+| Runtime | `APP_ENV`, `APP_NAME`, `APP_VERSION` | `local` / `antriaga` / `dev` (dibaca semua proses: `api`, `admin`, `maintenance`, `worker`) |
+| HTTP | `HTTP_ADDR` | `:8080` (`api` saja) |
+| Swagger | `ENABLE_SWAGGER` | Default `true` saat `APP_ENV=local`, `false` di selain `local` (`api` saja) |
+| Logging | `LOG_LEVEL`, `LOG_FORMAT` | Default kode `info` (`debug`/`info`/`warn`/`error`) dan `json` (hanya `json` diterima). Output `api`/`worker`/`maintenance` ke `stdout`; `admin` ke `stderr` (`LOG_OUTPUT` tidak digunakan) |
+| Logging | `LOG_INCLUDE_SOURCE`, `LOG_ACCESS_HEALTHCHECK`, `LOG_MAX_MESSAGE_BYTES` | `false`, `false`, `4096` (`LOG_ACCESS_HEALTHCHECK` khusus `api`; `admin` tidak membaca `LOG_FORMAT`/`LOG_INCLUDE_SOURCE`) |
+| Database | `MYSQL_DSN` | Go MySQL DSN untuk semua proses aplikasi (`parseTime=true&loc=UTC`); **wajib** untuk `admin`, `maintenance`, `worker`, dan runtime `api` |
+| Migrasi | `MYSQL_MIGRATION_URL` | URL `golang-migrate` menuju DB MySQL yang sama; dipakai oleh service `migrate` dan `Makefile` |
+| DB pool | `MYSQL_MAX_OPEN_CONNS`, `MYSQL_MAX_IDLE_CONNS`, `MYSQL_CONN_MAX_LIFETIME` | Default kode per proses: `api` `25/10/30m`, `worker` `15/5/30m`, `maintenance` `10/5/30m`, `admin` `5/2/5m` (hardcoded) |
+| Redis | `REDIS_ADDR`, `REDIS_PASSWORD`, `REDIS_DB` | `api`: hanya `REDIS_ADDR` (default `""`, opsional untuk TCP probe `/health/ready`). `worker` & `maintenance`: `REDIS_ADDR` wajib (default `redis:6379`), `REDIS_PASSWORD=""`, `REDIS_DB=0` |
+| Redis | `REDIS_CONSUMER_GROUP` | `antriaga-workers` (`worker` & `maintenance`) |
+| Redis | `REDIS_STREAM_PREFIX` | `antriaga:queue:` (`worker` & `maintenance`) |
+| Worker | `WORKER_CONCURRENCY` | `10` slot global per instance (`worker`) |
+| Worker | `REDIS_CONSUME_BATCH_MAX` | `10`, otomatis dibatasi tidak melebihi slot tersedia (`worker`) |
+| Worker | `WORKER_SHUTDOWN_GRACE` | `30s`; pastikan `stop_grace_period` platform lebih besar (`deployments/docker-compose.yml` menyetel `40s`) |
+| Worker | `PER_QUEUE_CONCURRENCY_<QUEUE>` | **Belum diimplementasikan di Core MVP** (kandidat pasca-pengukuran M3 pada [blueprint §28.1](../../SYSTEM_DESIGN.md)) |
+| Observability | `METRICS_ADDR` | Default `:9100` (`worker` dan `maintenance`); melayani `/metrics`, `/health/live`, dan `/health/ready`. Di Compose dipetakan ke host `9101` (`maintenance`) dan `9102-9110` (`worker`) |
+| Retry | `JOB_DEFAULT_MAX_ATTEMPTS` | `5` (`api`, rentang validasi request `1..10`) |
+| Retry | `RETRY_BASE_DELAY`, `RETRY_MAX_DELAY` | `5s`, `15m` (`worker`) |
+| Retry | `RETRY_JITTER_PERCENT` | `20` (`worker`, rentang `0..100`) |
+| Lease | `JOB_LEASE_TTL`, `JOB_HEARTBEAT_INTERVAL` | `90s`, `30s` (`worker`; heartbeat wajib `< lease_ttl`) |
+| Timeout | `JOB_EXECUTION_TIMEOUT` | `5m` (`worker`) |
+| Scheduling | `SCHEDULER_INTERVAL`, `DISPATCHER_INTERVAL`, `REAPER_INTERVAL` | `1s`, `500ms`, `15s` (`maintenance`) |
+| Outbox | `OUTBOX_LEASE_TTL`, `OUTBOX_PUBLISH_TIMEOUT` | `30s`, `5s` (`maintenance`; publish timeout wajib positif dan `< OUTBOX_LEASE_TTL`) |
+| Recovery | `REAPER_MIN_IDLE`, `REAPER_CONSUMER_IDLE`, `RECONCILER_INTERVAL` | `120s`, `30m`, `30s` (`maintenance`) |
+| Admission | `API_PREAUTH_RATE_LIMIT_PER_IP_RPS` | `50` RPS per IP sebelum auth middleware (`api`, cegah flood query ke `api_keys`) |
+| Admission | `API_RATE_LIMIT_PER_CLIENT_RPS`, `API_RATE_LIMIT_MAX_CLIENTS` | `20` RPS per API replica dan maks `10000` bucket lokal (batas ini dipakai baik oleh limiter per-client maupun pre-auth limiter per-IP di `api`) |
+| Admission | `API_MAX_OUTSTANDING_PER_CLIENT` | `1000` job aktif per client di MySQL (`api`, termasuk `queued`, `scheduled`, `retrying`, `processing`) |
+| Admission | `API_OUTSTANDING_HIGH_WATERMARK`, `API_OUTBOX_HIGH_WATERMARK` | `20000` job aktif global atau `10000` outbox pending/publishing sebelum `503 SYSTEM_BACKPRESSURE` (`api`) |
+| Payload | `JOB_MAX_PAYLOAD_BYTES` | `262144` (256 KiB, `api`) |
+| Storage (M4) | `MINIO_ENDPOINT`, `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY`, `MINIO_BUCKET` | **Opsional M4 / belum diimplementasikan** (`report.generate`, tidak dibaca oleh kode Core MVP) |
+| Mock | `MOCK_MAILER_URL`, `MOCK_WEBHOOK_URL` | Default `http://mock-mailer:8080`, `http://mock-webhook:8080` (`worker`). `MOCK_PAYMENT_URL` belum diimplementasikan di Core MVP |
+| Mock | `MOCK_WEBHOOK_SIGNING_SECRET` | **Wajib dan rahasia** untuk `worker` dan `mock-webhook` (HMAC-SHA256 `X-Antriaga-Signature`, fail-fast jika kosong) |
+| Auth | `AUTH_KEY_PEPPER_B64` | **Wajib dan rahasia** untuk `api` dan `admin` (base64 raw random ≥ 32 bytes; tidak dibutuhkan `worker`/`maintenance`) |
+| Auth | `API_KEY_ENVIRONMENT` | `test` atau `live` (`api` & `admin`, default `test`) |
+| Auth | `API_KEY_DEFAULT_EXPIRY_DAYS` | `90` (`admin` saja) |
+| Auth | `AUTH_MAX_API_KEY_LENGTH` | `256` (`api` saja, batas panjang header `X-API-Key`) |
 
 ## Catatan koneksi MySQL
 

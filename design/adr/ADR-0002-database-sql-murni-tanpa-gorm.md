@@ -22,7 +22,7 @@ Seluruh paket `internal/adapters/outbound/mysql` menggunakan **`database/sql` st
 
 ## Konsekuensi
 
-- **Kode & UoW:** Hanya ada satu implementasi `UnitOfWork` berbasis `*sql.DB`/`*sql.Tx` untuk seluruh repository MySQL.
+- **Kode & UoW:** Seluruh repository/store MySQL memakai satu pola transaksi `*sql.DB`/`*sql.Tx` (`AdminUnitOfWork` dan `CreateJobUnitOfWork` di `unit_of_work.go`, serta `BeginTx` eksplisit pada `OutboxStore`, `JobExecutionStore`, dan `MaintenanceStore`).
 - **Keamanan & presisi:** Semua query tetap parameterized (`?`), teks JSON `jobs.payload` terikat langsung tanpa risiko auto-casting ORM, dan tidak ada debug SQL ORM yang perlu dimatikan.
 - **Migrasi:** Tetap memakai SQL versioned lewat `golang-migrate` (tidak berubah).
 - **Dokumentasi:** Referensi GORM di `SYSTEM_DESIGN.md`, `docs/ai/decisions.md`, dan `docs/ai/implementation-plan.md` diselaraskan ke `database/sql` murni.

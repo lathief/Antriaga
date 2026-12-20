@@ -4,7 +4,7 @@
 
 [Versi Bahasa Indonesia](README.md) | [System Design v4](SYSTEM_DESIGN.md) | [Comparison & Interview Notes](docs/architecture/comparison-and-interview.md) | [Worklog](docs/ai/worklog.md)
 
-Antriaga is a distributed background job engine built with **Go 1.26, Fiber v3, MySQL 8.4 (InnoDB, pure `database/sql` without ORM), and Redis 7+ Streams**. It is engineered as a verifiable portfolio implementation of core distributed reliability patterns: **transactional outbox**, **DB leases with fencing tokens**, **at-least-once delivery with downstream idempotency**, and **race-safe crash recovery** (`XPENDING` → DB preflight → `XCLAIM` → post-lock DB recheck).
+Antriaga is a distributed background job engine built with **Go 1.26 (`go 1.26.12`), Fiber v3, MySQL 8.4 (InnoDB, pure `database/sql` without ORM), and Redis 7+ Streams**. It is engineered as a verifiable portfolio implementation of core distributed reliability patterns: **transactional outbox**, **DB leases with fencing tokens**, **at-least-once delivery with downstream idempotency**, and **race-safe crash recovery** (`XPENDING` → DB preflight → `XCLAIM` → post-lock DB recheck).
 
 ## Architecture at a Glance
 
@@ -48,6 +48,12 @@ flowchart LR
      -d '{"type":"email.send","payload_version":1,"payload":{"to":"user@example.com","template":"welcome","subject":"Hi"}}'
    ```
 
+Or run the automated verification scripts on Windows PowerShell:
+- **Smoke E2E:** `powershell -ExecutionPolicy Bypass -File scripts/smoke-m2.ps1 -Teardown`
+- **Crash Recovery Demo (1 command):** `powershell -ExecutionPolicy Bypass -File scripts/demo-crash.ps1 -Teardown`
+- **Benchmark + MySQL-only Baseline:** `powershell -ExecutionPolicy Bypass -File scripts/bench.ps1 -Jobs 200 -Teardown`
+- **Observability Stack (Prometheus + Grafana):** `docker compose -f deployments/docker-compose.yml --profile obs up -d`
+
 ## Measured Demo & Benchmark Results
 
 Measured on local Docker Desktop (Windows, 7.7 GB RAM, MySQL 8.4 `READ COMMITTED`, Redis 7 AOF `noeviction`):
@@ -59,3 +65,18 @@ Measured on local Docker Desktop (Windows, 7.7 GB RAM, MySQL 8.4 `READ COMMITTED
   - **Antriaga (5 workers, single laptop host):** `18.71 jobs/s`, `p95_wait=3438 ms`, `dup_completed=0` (single-host CPU/MySQL contention across 5 worker containers + API).
   - **MySQL-only `SKIP LOCKED` (1 vs 5 workers):** `29.44 jobs/s` (`p95_wait=5310 ms`, `200` poll queries) / `82.92 jobs/s` (`p95_wait=1181 ms`, `207` poll queries). See [Comparison & Interview Notes](docs/architecture/comparison-and-interview.md).
 - **MySQL Backup & Restore (`scripts/backup-restore-test.ps1`):** `clients=1`, `api_keys=3`, `jobs=427`, `job_attempts=427`, `outbox_events=427` 100% row-count parity after restore (`dump=0.73s`, `restore/RTO=1.50s`).
+
+## MVP Scope & Status
+
+| Feature | Status |
+|---|---|
+| `email.send` (v1), `webhook.deliver` (v1 + HMAC + raw numeric token preservation) | **Implemented & verified** (M1–M3) |
+| API Auth (`X-API-Key` HMAC-SHA256 + pepper), Scope, Local Rate Limit, Admission | **Implemented & verified** |
+| Scheduler, Outbox Dispatcher, Worker Pool + Heartbeat, PEL Reaper, XRANGE Reconciler | **Implemented & verified** |
+| Prometheus + Alert Rules + Grafana Dashboard (`obs` profile) | **Implemented** (`deployments/prometheus/`, `deployments/grafana/`) |
+| `payment.capture` (mock), `report.generate` + MinIO, manual dead-job requeue | Optional / Deferred ([backlog](docs/post-mvp.md)) |
+
+## Documentation & Project
+
+- **Guides & Reference:** [User Docs](docs/README.md) · [Installation](docs/getting-started/installation.md) · [Quickstart](docs/getting-started/quickstart.md) · [Authentication](docs/guides/authentication.md) · [Job Types](docs/guides/job-types.md) · [API Reference](docs/reference/api.md) · [Deployment](docs/operations/deployment.md) · [Monitoring](docs/operations/monitoring.md) · [Troubleshooting](docs/operations/troubleshooting.md)
+- **Governance:** [CONTRIBUTING.md](CONTRIBUTING.md) · [SECURITY.md](SECURITY.md) · [CHANGELOG.md](CHANGELOG.md) · [Implementation Plan](docs/ai/implementation-plan.md)

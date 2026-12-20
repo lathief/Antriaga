@@ -2,7 +2,7 @@
 
 ## Apakah Antriaga sudah bisa dijalankan?
 
-Berkas dalam bundle ini adalah dokumentasi **berbasis blueprint v4**, bukan bukti implementation/release sudah tersedia. Ikuti rilis repository nyata setelah binary, migrations, Compose, mock services, dan Swagger sudah diimplementasikan dan diuji.
+Ya. Core MVP (M1–M3) sudah terimplementasi pada repositori ini lengkap dengan binary (`api`, `admin`, `worker`, `maintenance`), migrasi MySQL `000001..000005`, Docker Compose (`deployments/docker-compose.yml`), mock services (`mock-mailer`, `mock-webhook`), dan Swagger (`docs/swagger.json`). Jalankan `make up` lalu `make seed`, atau gunakan skrip otomatis `scripts/smoke-m2.ps1` (lihat [Installation](getting-started/installation.md)).
 
 ## Apakah `202 Accepted` berarti job sukses?
 
@@ -30,7 +30,7 @@ Tidak pada MVP. URL target ditetapkan oleh operator melalui konfigurasi server.
 
 ## Apakah `payment.capture` aman untuk pembayaran asli?
 
-Tidak. MVP secara eksplisit menggunakan **mock payment gateway** untuk demonstrasi idempotency dan retry.
+Tidak — dan di Core MVP saat ini `payment.capture` **belum didaftarkan** (ditunda sebagai pekerjaan opsional pasca-MVP; pengiriman `payment.capture` saat ini ditolak dengan `422 UNSUPPORTED_JOB_TYPE`). Bila nanti diaktifkan, implementasinya khusus menggunakan **mock payment gateway** untuk demonstrasi idempotensi dan retry, bukan untuk transaksi dana nyata.
 
 ## Apa perbedaan retry dan requeue manual?
 

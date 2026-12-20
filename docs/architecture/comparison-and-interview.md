@@ -29,7 +29,7 @@ Profil beban: `cmd/loadgen`, 200 job `email.send` per skenario pada Docker Compo
 1. **Mengapa Redis Streams + Outbox MySQL, dan apa konsekuensinya?**
    - Memisahkan *durable source of truth* (MySQL InnoDB) dari *delivery transport* (Redis Streams `XREADGROUP`). Konsekuensinya ada dua sistem yang harus disinkronkan: butuh `dispatcher` (outbox), `reaper` (`XPENDING` → DB check → `XCLAIM` → DB recheck), dan `reconciler` (`XRANGE`) untuk menutup celah crash di antara commit DB dan Redis.
 2. **Di mana bottleneck MySQL muncul (claim, heartbeat, finalisasi)?**
-   - Setiap job menyentuh MySQL minimal 4 kali (insert + outbox, dispatcher claim/mark, worker claim, worker finalize), ditambah heartbeat berkala untuk job berdurasi lama. Pada pengukuran lokal 5 worker di 1 host, kontensi CPU & koneksi DB langsung memperlambat submit (`3.86s` → `7.81s`).
+   - Setiap job immediate menyentuh MySQL minimal **5 transaksi tulis** (`CreateJob` insert + outbox, `OutboxStore.ClaimNext`, `OutboxStore.MarkPublished`, `JobExecutionStore.ClaimJob`, dan `JobExecutionStore.FinishCompleted`), di luar pembacaan auth/watermark dan heartbeat berkala untuk job berdurasi lama. Pada pengukuran lokal 5 worker di 1 host, kontensi CPU & koneksi DB langsung memperlambat submit (`3.86s` → `7.81s`).
 3. **Konsekuensi row lock `clients` saat admisi (`CreateJob`)?**
    - Submit per `client_id` diserialkan singkat di transaksi `READ COMMITTED` untuk menegakkan kuota `API_MAX_OUTSTANDING_PER_CLIENT`. Pada satu tenant dengan burst tinggi, ini menjadi batas skalabilitas write per client; mitigasinya adalah sharding antrean atau kuota aproksimasi jika satu client melebihi batas transaksi per detik.
 4. **Apa yang berbeda jika memakai Kafka atau NATS JetStream?**

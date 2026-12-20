@@ -1,10 +1,10 @@
 # Security Policy — Antriaga
 
-> **Status:** kebijakan awal untuk repository open-source yang direncanakan. Sebelum rilis publik, maintainer harus mengonfirmasi saluran pelaporan privat yang benar dan menambahkan versi yang benar-benar didukung.
+> **Status:** kebijakan keamanan untuk repositori Antriaga (Core MVP M1–M3 terimplementasi dengan pemindaian CI `govulncheck` + `gitleaks`). Sebelum rilis publik bertag, maintainer tetap perlu mengonfirmasi saluran pelaporan privat yang aktif dan menambahkan daftar versi rilis yang didukung.
 
 ## Supported versions
 
-Belum ada versi rilis resmi yang diverifikasi oleh paket dokumentasi ini. Jangan menganggap snapshot blueprint ini didukung sebagai layanan production.
+Belum ada versi rilis resmi bertag (`v0.x` / `v1.x`) yang dipublikasikan. Jangan menganggap build pengembangan di `master` didukung sebagai layanan production.
 
 ## Reporting a vulnerability
 

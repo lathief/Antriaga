@@ -39,7 +39,7 @@ curl --fail-with-body -sS \
   "$ANTRIAGA_URL/api/v1/jobs?status=dead&page=1&limit=20"
 ```
 
-`jobs:read` wajib; hasil hanya milik client tersebut. Error message disanitasi dan tidak mengandung credential atau raw external payload.
+`jobs:read` wajib; hasil hanya milik client tersebut. Respons `GET /api/v1/jobs/:id` menyertakan `next_run_at` saat job berada pada status `scheduled` atau `retrying`. Status setiap item pada `GET /api/v1/jobs/:id/attempts` dapat berupa `processing`, `completed`, `retryable_failed`, `permanent_failed`, atau `lease_expired`. Error message disanitasi dan tidak mengandung credential atau raw external payload.
 
 ## Memahami retry
 

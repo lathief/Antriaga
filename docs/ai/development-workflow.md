@@ -129,7 +129,7 @@ Kontrak ini untuk laporan akhir di chat atau PR. Catatan permanen memakai format
 
 ## 42. Verification Gates untuk AI-Assisted Development
 
-**Perintah di bawah adalah target CI/Makefile yang harus diimplementasikan**, bukan klaim sudah tersedia atau lulus. Jangan memberi test status `PASS` sebelum menjalankannya pada repository nyata.
+Perintah di bawah telah diimplementasikan melalui [`Makefile`](../../Makefile), [`scripts/check.ps1`](../../scripts/check.ps1), dan [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml). Tetap jangan memberi status `PASS` sebelum benar-benar menjalankannya pada snapshot terbaru.
 
 ### 42.1 Fast loop (setiap perubahan kecil)
 
@@ -160,13 +160,14 @@ go test -race ./... -count=1
 | Logging | Required events present, no secret/PII in events, no false success before commit |
 | Release/dependency | Pin versions, `govulncheck`, secret scan, review image/deploy config |
 
-### 42.3 Makefile contract yang sebaiknya dibuat
+### 42.3 Kontrak `Makefile`, `scripts/check.ps1`, dan CI aktual
+
+Target aktual pada [`Makefile`](../../Makefile):
 
 ```makefile
-# Target names are proposed; commands depend on actual repository setup.
-.PHONY: fmt-check vet test test-race test-integration swag-gen swag-check build verify
-fmt-check:
-	@test -z "$$(gofmt -l $$(find cmd internal examples -name '*.go' -type f))"
+.PHONY: fmt vet test test-race test-integration swagger swag-check build check
+fmt:
+	gofmt -s -w .
 vet:
 	go vet ./...
 test:
@@ -174,17 +175,25 @@ test:
 test-race:
 	go test -race ./... -count=1
 test-integration:
-	go test -tags=integration ./tests/integration/... -count=1
-swag-gen:
-	swag init -g cmd/api/main.go -d ./ --parseInternal -o ./docs
-swag-check: swag-gen
-	git diff --exit-code -- docs/
+	go test -tags=integration ./tests/integration/... -v -count=1
+swagger:
+	go run github.com/swaggo/swag/cmd/swag@v1.16.6 init -g cmd/api/main.go -d ./ --parseInternal -o ./docs
+swag-check: swagger
+	git diff --exit-code docs/docs.go docs/swagger.json docs/swagger.yaml
 build:
-	go build -trimpath ./cmd/...
-verify: fmt-check vet test build
+	go build -trimpath -o bin/api ./cmd/api
+	go build -trimpath -o bin/admin ./cmd/admin
+	go build -trimpath -o bin/worker ./cmd/worker
+	go build -trimpath -o bin/maintenance ./cmd/maintenance
+	go build -trimpath -o bin/mock-mailer ./examples/mock-mailer
+	go build -trimpath -o bin/mock-webhook ./examples/mock-webhook
+check: vet test test-race build
 ```
 
-Perhatikan: target `fmt-check` memakai `find` POSIX, dan `make` biasanya tidak terpasang di Windows. Sediakan `scripts/check.ps1` yang menjalankan `gofmt -l`, `go vet`, `go test`, dan `go build`. CI Linux memakai target Makefile di atas. `go test -race` di Windows membutuhkan `CGO_ENABLED=1` dan kompiler C (mis. MinGW-w64). Jika tidak tersedia, catat gerbang race sebagai NOT RUN lokal dan jalankan di CI. `test-integration` butuh tag/path nyata, Docker/Testcontainers, dan migrasi test. `swag-check` hanya valid jika CLI Swaggo sudah **dipin** dan generated docs dikomit. Atur error handling Makefile ketika folder `examples` belum tersedia saat Milestone 1. CI memisahkan job cepat (fmt, vet, unit test) dari job lambat (integrasi Testcontainers, `-race`) dan memakai cache modul Go.
+Target operasional tambahan di `Makefile`: `up`, `down`, `logs`, `migrate-up`, `migrate-down`, `seed`, `demo-crash`, `bench`, `backup-restore-test`.
+
+- **Windows (`scripts/check.ps1`):** menjalankan `gofmt -l`, `go vet ./...`, `go test -p 1 ./... -count=1`, `go test -race -p 1 ./... -count=1`, dan build 6 binary `.exe` (`api`, `admin`, `worker`, `maintenance`, `mock-mailer`, `mock-webhook`). Flag `-p 1` dipakai di Windows untuk menghindari lock sementara Windows Defender pada `*.test.exe`.
+- **CI GitHub Actions (`.github/workflows/ci.yml`):** menjalankan perintah Go secara langsung (tidak memanggil `make`) dalam 3 job: `fast` (`go mod verify`, `gofmt -l`, `go vet`, `go test`, `swag-check`, `go build -trimpath ./cmd/...`), `race` (`go test -race ./... -count=1`), dan `security` (`govulncheck` informatif + `gitleaks`). Tes integrasi Testcontainers (`make test-integration`) saat ini dijalankan lokal dengan Docker Desktop.
 
 ### 42.4 Gate penutupan milestone
 
@@ -199,19 +208,19 @@ Perhatikan: target `fmt-check` memakai `find` POSIX, dan `make` biasanya tidak t
 
 ---
 
-## 43. Implementation Backlog yang Cocok untuk Agent
+## 43. Implementation Backlog (Arsip M2–M3 Selesai)
 
-Urutan task Milestone 1 ditulis di [rencana implementasi](implementation-plan.md) (Task 1 sampai 10). Daftar di bawah hanya urutan setelah M1. Pecah menjadi kartu bernomor saat M1 selesai.
+Urutan task Milestone 1 ditulis di [rencana implementasi](implementation-plan.md) (Task 1 sampai 10). Daftar M2–M3 di bawah seluruhnya telah **selesai dan ter-merge ke `master`** (bukti di [worklog](worklog.md)):
 
-| Urutan | Task | Acceptance minimum | Referensi |
+| Urutan | Task | Status & Acceptance minimum | Referensi |
 |---|---|---|---|
-| M2-1 | Redis Streams adapter + dispatcher (loop di proses `maintenance`) | `XADD` setelah commit, idempotent republish test | §8, §9.1 |
-| M2-2 | Worker claim/finalize + registry + mock webhook dan mock mailer | conditional claim, ack ordering, negative tests | §9.2, §10 |
-| M3-1 | Scheduler dan retry (loop `maintenance`) | satu generation baru saat due, backoff dengan jitter terkontrol | §9.3, §9.4 |
-| M3-2 | Reaper dan crash recovery, dalam PR terpisah | fault injection dan matriks lease race | §9.5, §9.6, §29 |
-| M3-3 | Demo crash, load generator, dan hasil ukur | keluaran nyata dicatat di worklog | [Deliverable a dan b](implementation-plan.md#deliverable-portofolio-direncanakan) |
+| M2-1 | Redis Streams adapter + dispatcher (loop di proses `maintenance`) | **Selesai** — `XADD` setelah commit, idempotent republish test | §8, §9.1 |
+| M2-2 | Worker claim/finalize + registry + mock webhook dan mock mailer | **Selesai** — conditional claim, ack ordering, negative tests | §9.2, §10 |
+| M3-1 | Scheduler dan retry (loop `maintenance`) | **Selesai** — satu generation baru saat due, backoff dengan jitter terkontrol | §9.3, §9.4 |
+| M3-2 | Reaper (`XPENDING`/`XCLAIM`) dan reconciler (`XRANGE`) crash recovery | **Selesai** — fault injection dan matriks lease race §29.3–§29.4 | §9.5, §9.6, §29 |
+| M3-3 | Demo crash, load generator, hasil ukur, Grafana/alert, backup/restore | **Selesai** — keluaran nyata dicatat di `worklog.md` | [Deliverable portofolio](implementation-plan.md#deliverable-portofolio) |
 
-**Catatan dependency:** bila `go build ./cmd/...` belum bisa lewat karena entrypoints belum dibuat, tulis skeleton minimal dulu, jangan menandai gate PASS secara palsu. Pengujian payment dan MinIO ditunda (lihat [backlog](../post-mvp.md)) dan bukan blocker untuk ticket scaffolding.
+Pekerjaan selanjutnya memilih dari deliverable **`h`** (workflow rilis GHCR) atau kandidat [backlog pasca-MVP](../post-mvp.md). Pengujian `payment.capture` dan `report.generate`/MinIO tetap berada di cakupan opsional/M4.
 
 ---
 

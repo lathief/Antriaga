@@ -1,6 +1,6 @@
 # Panduan cepat: jalankan job pertama
 
-> Alur berikut adalah **contoh untuk kontrak MVP yang direncanakan**. Memerlukan Antriaga runtime dan mock mailer yang benar-benar telah diimplementasikan.
+> Alur berikut berjalan pada runtime Core MVP (`api`, `maintenance`, `worker`, `mock-mailer`, `mock-webhook`) yang sudah terimplementasi. Pastikan stack sudah menyala lewat `make up` (lihat [Installation](installation.md)).
 
 ## 1. Periksa kesiapan layanan
 
@@ -20,7 +20,13 @@ test -n "${ANTRIAGA_API_KEY:-}" || echo "API key belum tersedia"
 
 Hindari menulis API key langsung dalam command shell / history atau log. Lihat [Authentication](../guides/authentication.md).
 
-> **Direncanakan, belum ada:** perintah seed lokal (mis. `make seed`) yang membuat satu client demo dan mencetak key demo sekali. Dengan itu langkah ini dapat dilewati untuk demo lokal. Seed hanya untuk lingkungan lokal (menolak berjalan bila `APP_ENV` bukan `local`) dan **bukan untuk produksi**. Lihat [rencana Task 4](../ai/implementation-plan.md).
+Untuk demo lokal cepat (`APP_ENV=local`), gunakan perintah seed bawaan yang membuat/memakai client `demo-local` dan mencetak satu key `jobs:create,jobs:read` ke stdout:
+
+```bash
+make seed
+# Menjalankan: docker compose -f deployments/docker-compose.yml run --rm --no-deps api /app/admin seed
+# Mencetak ANTRIAGA_CLIENT, ANTRIAGA_API_KEY_ID, dan ANTRIAGA_API_KEY (menolak berjalan jika APP_ENV != local).
+```
 
 ## 3. Kirim job email demo
 
@@ -41,7 +47,7 @@ curl --fail-with-body -sS -X POST "$ANTRIAGA_URL/api/v1/jobs" \
   }'
 ```
 
-**Contoh respons ilustratif `202 Accepted`:**
+**Contoh respons `202 Accepted`** (disertai header `Location: /api/v1/jobs/<id>` dan `X-Request-ID`):
 
 ```json
 {
@@ -53,7 +59,8 @@ curl --fail-with-body -sS -X POST "$ANTRIAGA_URL/api/v1/jobs" \
     "status": "queued",
     "attempts": 0,
     "max_attempts": 5,
-    "created_at": "2026-11-18T05:00:00Z"
+    "created_at": "2026-11-18T05:00:00Z",
+    "updated_at": "2026-11-18T05:00:00Z"
   }
 }
 ```
@@ -77,7 +84,7 @@ Job dapat berada di status `retrying` saat menunggu percobaan ulang. Status akhi
 
 ## 5. Langkah berikutnya
 
-- [Job Types](../guides/job-types.md): contoh 4 payload MVP
+- [Job Types](../guides/job-types.md): kontrak payload Core MVP (`email.send`, `webhook.deliver`) serta rancangan tipe opsional M4
 - [Submit & Schedule](../guides/submitting-jobs.md): jadwal, idempotency, versioning
 - [Errors](../reference/errors.md): cara menangani `401`, `403`, `409`, `429`, `503`
 - [Go Client](../examples/go-client.md): integrasi dari aplikasi Go
