@@ -1906,7 +1906,7 @@ Contoh perintah hanya berfungsi bila semua output proses terkait benar-benar JSO
 # Terimplementasi di Core MVP (internal/platform/metrics/metrics.go)
 antriaga_jobs_created_total{type,queue}
 antriaga_api_rejected_total{reason}
-antriaga_api_auth_failed_total{reason}          # terdaftar di registry (belum di-increment di middleware auth)
+antriaga_api_auth_failed_total{reason}
 antriaga_outbox_pending{queue}
 antriaga_outbox_oldest_pending_seconds{queue}
 antriaga_queue_depth{queue}
