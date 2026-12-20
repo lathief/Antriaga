@@ -4,9 +4,9 @@
 
 ## Kapan backlog bisa dimulai
 
-- Core MVP (M1–M3) memenuhi [definisi selesai portofolio](ai/implementation-plan.md#prioritas-portofolio) dan kriteria relevan pada [blueprint §22](../SYSTEM_DESIGN.md#22-definition-of-done) (M4 untuk `report.generate`/MinIO bersifat opsional). Panduan cepat berhasil dari lingkungan bersih dan jalur recovery kritis lulus tes integrasi.
-- Catat baseline dengan profil beban dan jumlah worker yang jelas. Ukur p95 waktu tunggu job, usia outbox tertua, throughput, dan hasil recovery saat Redis atau worker berhenti. Sepakati target yang sesuai beban, lalu ulangi pengukuran untuk setiap optimasi.
-- Temuan yang masih mengganggu durabilitas, keamanan, atau pemulihan kembali ke backlog MVP. Catat bukti dan blocker di [worklog](ai/worklog.md).
+- Core MVP (M1–M3) sudah memenuhi [definisi selesai portofolio](ai/implementation-plan.md#prioritas-portofolio) dan kriteria relevan pada [blueprint §22](../SYSTEM_DESIGN.md#22-definition-of-done) (M4 untuk `report.generate`/MinIO bersifat opsional). Smoke test quickstart (`scripts/smoke-m2.ps1`), demo crash (`scripts/demo-crash.ps1`), latihan restore MySQL (`scripts/backup-restore-test.ps1`), dan suite integrasi recovery sudah lulus.
+- Baseline lokal (`cmd/loadgen`, `scripts/bench.ps1 -Jobs 200`) sudah tercatat untuk throughput, p95 waktu tunggu job, dan recovery crash worker (lihat [Pembanding & Wawancara](architecture/comparison-and-interview.md)); `outbox_oldest_pending_seconds` dan pengujian multi-host terpisah perlu diukur sebelum optimasi jalur panas.
+- Temuan yang masih mengganggu durabilitas, keamanan, atau pemulihan kembali ke prioritas inti. Catat bukti dan blocker di [worklog](ai/worklog.md).
 
 ## P1 — Operasional dan pemulihan
 
@@ -14,7 +14,7 @@
 |---|---|---|---|
 | 1 | Retensi history dan outbox, serta trimming Redis yang aman (§32) | Pertumbuhan data mulai membebani disk, backup, atau query | Cleanup berbatch. Pending/unacked dan state yang masih dibutuhkan recovery dilindungi. Simulasi restart dan recovery tetap lulus setelah cleanup. |
 | 2 | Requeue manual untuk job `dead` (§31) | Operator membutuhkan cara terkontrol untuk mengulang kegagalan yang sudah diperbaiki | Job baru tertaut ke asal, scope dan owner diperiksa, audit tercatat, request ulang tidak membuat dua job, dan kontrak idempotensi downstream diuji. |
-| 3 | Runbook insiden, SLO, dan latihan restore (§33) | Sudah ada baseline dan operator dapat mengukur backlog serta waktu pulih | Alert terhubung ke runbook. Latihan gangguan Redis dan restore MySQL menghasilkan waktu pemulihan serta hasil rekonsiliasi yang terdokumentasi. |
+| 3 | Runbook insiden, SLO, dan latihan gangguan Redis (§33) | Sudah ada baseline dan operator dapat mengukur backlog serta waktu pulih *(latihan restore MySQL sudah ada di `scripts/backup-restore-test.ps1`)* | Alert di `deployments/prometheus/alerts.yml` terhubung ke runbook. Latihan gangguan Redis dan target SLO/RPO/RTO produksi terdokumentasi. |
 | 4 | Rotasi pepper API key (dual-verify per `pepper_version`, §27.3) | Pepper diduga bocor atau kebijakan mewajibkan rotasi berkala | Key lama tetap terverifikasi selama masa transisi. Key diterbitkan ulang dengan versi baru, versi lama dinonaktifkan, dan prosedurnya diuji pada lingkungan terisolasi. |
 | 5 | Jejak penggunaan API key (`last_used_at`, diperbarui terbatas per key) | Operator perlu tahu key mana yang tidak dipakai atau mencurigakan | Kolom ditambah lewat migrasi. Pembaruan dibatasi (mis. paling sering sekali per 5 menit per key) agar tidak menambah tulis pada setiap request. Tidak dipakai sebagai sumber audit otorisasi. |
 
@@ -36,7 +36,7 @@ Kontrak untuk item ini tetap ada di blueprint dan tidak dihapus. Item ini ditund
 
 ## Optimasi setelah pengukuran
 
-Jangan dikerjakan sebelum [deliverable b](ai/implementation-plan.md#deliverable-portofolio-direncanakan) menunjukkan bottleneck pada jalur yang bersangkutan.
+Jangan dikerjakan sebelum hasil [deliverable b](ai/implementation-plan.md#deliverable-portofolio) (termasuk pengujian profil beban target) menunjukkan bottleneck spesifik pada jalur yang bersangkutan.
 
 | Kandidat | Ambil saat | Kriteria selesai |
 |---|---|---|

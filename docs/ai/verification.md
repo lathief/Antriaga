@@ -1,6 +1,6 @@
 # Verifikasi implementasi Antriaga
 
-> Perintah berikut adalah target blueprint. Jalankan setelah Go module, package, Compose, dan Makefile terkait tersedia. Tandai pemeriksaan yang belum bisa dilakukan di [worklog](worklog.md).
+> Perintah di bawah aktif digunakan untuk memverifikasi kode Go, Compose, dan suite integrasi (`scripts/check.ps1`, `Makefile`, `tests/integration/...`). Tandai pemeriksaan yang belum dijalankan beserta alasannya di [worklog](worklog.md).
 
 ## Jalur verifikasi
 
@@ -24,10 +24,10 @@ Target Makefile dan CI mengikuti [blueprint §§19–20](../../SYSTEM_DESIGN.md)
 | Dedup serentak | Kirim request sama dari satu client, lalu ulang key dengan request canonical berbeda | Satu job/outbox; key dengan request berbeda menghasilkan conflict; client lain tetap terisolasi. Jalankan [fixture canonical §27.7](../examples/idempotency-cases.json) termasuk byte key yang beda kapital dan retry terjadwal setelah due |
 | Redis sementara tidak tersedia | Matikan Redis, kirim job langsung dan terjadwal, ulangi key yang sudah commit, lalu pulihkan Redis | Limiter lokal tetap berlaku. Saat kapasitas tersedia, job tersimpan dan dispatcher akhirnya publish. Outage sendiri tidak menolak submit |
 | Kuota job aktif | Isi job `scheduled` dan `retrying` tanpa menambah outbox, lalu kirim request serentak pada batas client atau global | Kuota client memberi `429`, ambang global memberi `503`. Replay dengan key sama tetap membaca job asal jika rate limit mengizinkan |
-| Idempotensi payment mock | Dua client memakai `payment_id` sama. Ulangi tuple identik dan ubah order, amount, atau currency dengan key yang sama | Masing-masing client punya hasil tersendiri. Retry identik menghasilkan satu capture per client. Tuple berbeda memberi conflict permanen |
+| Idempotensi payment mock *(Opsional / pasca-MVP)* | Dua client memakai `payment_id` sama. Ulangi tuple identik dan ubah order, amount, atau currency dengan key yang sama | Masing-masing client punya hasil tersendiri. Retry identik menghasilkan satu capture per client. Tuple berbeda memberi conflict permanen |
 | Presisi webhook | Submit `9007199254740993` dan `0.123456789012345678901` dalam `data`, baca dari MySQL, lalu capture body outbound pada mock | Token angka tetap identik, termasuk pada retry. Bandingkan token JSON secara langsung tanpa `float64` |
-| Trim Redis P1 | Stop worker dengan backlog belum delivered dan PEL kosong. Uji juga entri pending serta group yang dibentuk ulang | Hanya prefix settled yang terhapus. Backlog belum delivered dan PEL tetap dapat diproses setelah worker aktif |
-| Isolasi report | Dua client meminta laporan periode dan tipe yang sama. Tahan attempt lama sampai lease hilang, lalu biarkan ia menulis setelah attempt pemenang selesai | Key berbeda per client, job, dan attempt. Result memperlihatkan hanya file attempt pemenang. Cleanup tidak menghapus file yang masih mungkin direferensikan |
+| Trim Redis P1 *(P1 / pasca-MVP)* | Stop worker dengan backlog belum delivered dan PEL kosong. Uji juga entri pending serta group yang dibentuk ulang | Hanya prefix settled yang terhapus. Backlog belum delivered dan PEL tetap dapat diproses setelah worker aktif |
+| Isolasi report *(Opsional / M4)* | Dua client meminta laporan periode dan tipe yang sama. Tahan attempt lama sampai lease hilang, lalu biarkan ia menulis setelah attempt pemenang selesai | Key berbeda per client, job, dan attempt. Result memperlihatkan hanya file attempt pemenang. Cleanup tidak menghapus file yang masih mungkin direferensikan |
 | Dispatcher kehilangan lease | A tertahan hingga expiry; B claim dengan token baru; A mencoba finalisasi sukses dan gagal | A tidak mengubah row. Jika terjadi dua XADD, hanya satu worker claim pada generation itu |
 | Pesan Redis v1 | Publish melalui dispatcher lalu baca dengan decoder worker; ulangi dengan field hilang dan versi unsupported | Semua field v1 terbaca; pesan invalid tetap pending tanpa claim atau ACK |
 | Rekonsiliasi broker | Uji backlog dengan pesan masih ada, pesan hilang, Redis error, dan recheck generation setelah lock | Hanya kehilangan terkonfirmasi pada state yang masih cocok membuat satu generation/outbox baru. Tidak menaikkan attempt |

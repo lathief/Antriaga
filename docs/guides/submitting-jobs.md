@@ -28,13 +28,13 @@ Kirim `scheduled_at` sebagai RFC3339/UTC. Contoh waktu berikut **harus diganti k
 
 ```json
 {
-  "type": "report.generate",
+  "type": "email.send",
   "payload_version": 1,
   "scheduled_at": "2030-01-01T01:00:00Z",
   "payload": {
-    "report_type": "monthly_sales",
-    "period": "2026-10",
-    "format": "csv"
+    "to": "sample@example.com",
+    "subject": "Scheduled Digest",
+    "template": "welcome"
   }
 }
 ```
@@ -43,7 +43,7 @@ Job berstatus `scheduled` sampai scheduler menandai due dan mengantrekan pekerja
 
 ## Idempotency-Key untuk submit
 
-Gunakan `Idempotency-Key` berisi 1–150 byte ASCII tercetak tanpa spasi. Key dibandingkan secara case-sensitive dalam satu client. Request dengan key yang sama mengembalikan job sebelumnya jika representasi canonical sama. Urutan field objek, whitespace, nilai default eksplisit, dan offset timestamp yang menunjuk milidetik UTC yang sama tidak membuat conflict. Urutan array dan token angka payload tetap signifikan. Perbedaan isi canonical menghasilkan `409`. Retry identik dengan jadwal yang sudah lewat tetap dapat menemukan job asal. Lihat [aturan canonical lengkap](../../SYSTEM_DESIGN.md#277-canonical-request-untuk-deduplikasi).
+Gunakan `Idempotency-Key` berisi 1–150 byte ASCII tercetak tanpa spasi (header duplikat ditolak `400 INVALID_REQUEST`). Key dibandingkan secara case-sensitive dalam satu client. Request dengan key yang sama mengembalikan `202 Accepted` berisi job sebelumnya (disertai header `Location: /api/v1/jobs/<id>` dan `Idempotency-Replayed: true`) jika representasi canonical sama. Urutan field objek, whitespace, nilai default eksplisit, dan offset timestamp yang menunjuk milidetik UTC yang sama tidak membuat conflict. Urutan array dan token angka payload tetap signifikan. Perbedaan isi canonical menghasilkan `409`. Retry identik dengan jadwal yang sudah lewat tetap dapat menemukan job asal. Lihat [aturan canonical lengkap](../../SYSTEM_DESIGN.md#277-canonical-request-untuk-deduplikasi).
 
 - Ruang dedup adalah `(client_id, idempotency_key)`.
 - Key antar client boleh sama tanpa membuka job client lain.
@@ -56,10 +56,10 @@ MVP menggunakan versi `1` sebagai default. Versi tidak dikenal ditolak dengan `4
 
 ## Validasi dasar
 
-- Job type hanya salah satu dari 4 type MVP.
-- Payload JSON harus valid untuk type tersebut; body maksimum 256 KiB. Worker mempertahankan token angka pada `webhook.deliver.data` dari submit sampai POST outbound.
-- `max_attempts` mengikuti policy deployment (contoh rentang 1–10).
-- `scheduled_at` wajib valid dan diizinkan oleh policy scheduling.
+- Core MVP mendaftarkan 2 job type aktif (`email.send` dan `webhook.deliver`); tipe lain ditolak dengan `422 UNSUPPORTED_JOB_TYPE`.
+- Payload JSON harus valid untuk type tersebut (field tak dikenal dan kunci JSON duplikat ditolak); body maksimum `JOB_MAX_PAYLOAD_BYTES` (default 256 KiB → `413 PAYLOAD_TOO_LARGE`). Worker mempertahankan token angka pada `webhook.deliver.data` dari submit sampai POST outbound.
+- `max_attempts` wajib berada di rentang domain `1..10` (default dikonfigurasi lewat `JOB_DEFAULT_MAX_ATTEMPTS`, default `5`).
+- `scheduled_at` wajib RFC3339/RFC3339Nano dan strictly di masa depan terhadap `UTC_TIMESTAMP(3)` MySQL (jika lewat/sama ditolak `422 VALIDATION_FAILED`).
 - Field `queue` opsional hanya jika cocok dengan mapping type; sebaiknya **tidak dikirim**.
 - Tidak ada generic URL/script executor. Target webhook/provider diatur operator server-side.
 

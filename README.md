@@ -4,7 +4,7 @@
 
 [English Version](README.en.md) | [System Design v4](SYSTEM_DESIGN.md) | [Pembanding & Wawancara](docs/architecture/comparison-and-interview.md) | [Worklog](docs/ai/worklog.md)
 
-Antriaga adalah mesin antrean pekerjaan terdistribusi (*distributed background job engine*) berbasis **Go 1.26, Fiber v3, MySQL 8.4 (InnoDB, `database/sql` murni tanpa ORM), dan Redis 7+ Streams**. Proyek ini membuktikan pola keandalan sistem terdistribusi secara terukur: **transactional outbox**, **DB lease + fencing token**, **at-least-once delivery dengan idempotensi**, serta **crash recovery bebas-race** (`XPENDING` → DB preflight → `XCLAIM` → DB recheck pasca-lock).
+Antriaga adalah mesin antrean pekerjaan terdistribusi (*distributed background job engine*) berbasis **Go 1.26 (`go 1.26.12`), Fiber v3, MySQL 8.4 (InnoDB, `database/sql` murni tanpa ORM), dan Redis 7+ Streams**. Proyek ini membuktikan pola keandalan sistem terdistribusi secara terukur: **transactional outbox**, **DB lease + fencing token**, **at-least-once delivery dengan idempotensi**, serta **crash recovery bebas-race** (`XPENDING` → DB preflight → `XCLAIM` → DB recheck pasca-lock).
 
 ## Arsitektur Satu Layar
 

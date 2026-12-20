@@ -6,12 +6,12 @@
 |---|---|---|
 | `401 INVALID_API_KEY` | Key, expiry, client disabled, environment | Minta admin verifikasi metadata/rotate key; jangan log secret |
 | `403 INSUFFICIENT_SCOPE` | Scope dari key | Admin buat key dengan scope benar; jangan hardcode super-admin |
-| `404` pada job milik client lain | Client identity dan job ID | Pastikan client benar; respons sengaja tidak membocorkan ownership |
-| `409` | Request identik vs idempotency key | Gunakan key yang sama **hanya** untuk logical request sama |
+| `404` (`JOB_NOT_FOUND` / `NOT_FOUND`) pada job milik client lain atau path salah | Client identity, job ID, dan URL path | Pastikan client & path benar; respons sengaja tidak membocorkan ownership |
+| `409` (`IDEMPOTENCY_CONFLICT` / `INVALID_STATE_TRANSITION`) | Request identik vs idempotency key | Gunakan key yang sama **hanya** untuk logical request sama |
 | `422 UNSUPPORTED_PAYLOAD_VERSION` | Versi handler/API | Gunakan versi yang didukung; jangan edit job existing |
-| `429` | Quota/rate limit | Honor Retry-After bila ada; bounded backoff dan jitter |
-| `503` | MySQL tidak tersedia atau ambang job aktif/outbox tercapai | Periksa readiness, job aktif termasuk scheduled, dan backlog outbox. Retry submit dengan key yang sama |
-| `queued` lama | Pending outbox, dispatcher, Redis, worker slots | Periksa age outbox, log dispatcher termasuk `outbox.lease_lost`, consumer group, dan backpressure. Jika worker berhenti sebelum claim MySQL, reaper menerbitkan generation baru tanpa menaikkan attempt |
+| `429` (`RATE_LIMITED` / `CLIENT_QUEUE_LIMIT_EXCEEDED`) | Pre-auth IP rate limit, per-client rate limit, atau kuota job aktif | Hormati `Retry-After` (delta-seconds); bounded backoff dan jitter |
+| `503` (`SERVICE_UNAVAILABLE` / `SYSTEM_BACKPRESSURE`) | MySQL tidak tersedia atau ambang job aktif/outbox tercapai | Periksa readiness, job aktif termasuk scheduled, dan backlog outbox. Hormati `Retry-After` bila ada dan retry submit dengan key yang sama |
+| `queued` lama | Pending outbox, dispatcher, Redis, worker slots, reconciler | Periksa age outbox, log dispatcher (`outbox.lease_lost`), consumer group, backpressure, serta log `reconciler` (`reconciler.job_republished` / `reconciler.invariant_violation` untuk job `queued` di luar PEL yang hilang dari Redis). Jika worker berhenti sebelum claim MySQL, reaper menerbitkan generation baru tanpa menaikkan attempt |
 | `retrying` lama | `scheduled_at`, scheduler, clock, queue health | Periksa log scheduler dan due state. Reaper dapat membersihkan pesan lama setelah jadwal retry tersimpan tanpa mengubah jadwal itu |
 | `processing` lama | Lease, heartbeat, worker, external service | Cari `worker.lease_lost` dan `reaper.job_recovered` untuk `job_id` yang sama. Periksa heartbeat, waktu expiry di MySQL, dan keterlambatan reaper. Jangan XACK manual tanpa validasi DB |
 | Banyak `dead` | Attempts error_code, provider status, config | Perbaiki penyebab; P1 requeue butuh audit dan owner authorization |
@@ -23,12 +23,14 @@
 ```bash
 curl --fail http://localhost:8080/health/live
 curl -i http://localhost:8080/health/ready
+curl -i http://localhost:9101/health/ready  # maintenance
+curl -i http://localhost:9102/health/ready  # worker
 
 docker compose -f deployments/docker-compose.yml logs --tail=200 \
   api worker maintenance
 ```
 
-Service Compose adalah `api`, `worker`, dan `maintenance`. Nilai `component` di log tetap `api`, `worker`, `scheduler`, `dispatcher`, dan `reaper`.
+Service Compose adalah `api`, `worker`, dan `maintenance`. Nilai `component` di log mencakup `api`, `worker`, `maintenance`, `dispatcher`, `scheduler`, `reaper`, dan `reconciler`.
 
 Operator dapat memakai SQL read-only (dengan DB account read-only yang dibatasi) untuk memeriksa jumlah status, misalnya:
 

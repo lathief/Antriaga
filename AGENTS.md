@@ -16,7 +16,7 @@ Build **Antriaga**, a distributed background job engine using **Go + Fiber v3, C
 6. Respect bounded worker concurrency, DB lease validity, and safe `XPENDING`/`XCLAIM` recovery. Recheck under the job row lock. Only close a matching `processing` attempt when `lease_expires_at <= db_now`. For an abandoned PEL message whose job is still `queued`, commit a new generation and outbox without consuming an attempt before ACK. For a committed `retrying` job with the same generation and a stored schedule, ACK without rescheduling (§§8.4, 29.2).
 7. API authentication uses admin-issued client-scoped API keys: only digests in MySQL, key shown once, scopes enforced, all job access scoped to authenticated `client_id`.
 8. `payload_version` is separate from Redis message `schema_version`; reject unsupported job type/version.
-9. Domain/application packages must not import Fiber, GORM, go-redis, or external SDKs. Wire adapters in bootstrap / `cmd/*`.
+9. Domain/application packages must not import Fiber, GORM, `go-redis`, `go-sql-driver/mysql`, or external SDKs (enforced by `tests/architecture/import_boundary_test.go`). Wire adapters in bootstrap / `cmd/*`.
 10. Produce redacted structured `slog` lifecycle events and test no false success log before DB commit.
 11. API submission, pre-auth per-IP rate limiting, and local per-client rate limiting work without Redis. MySQL admission counts queued, scheduled, retrying, and processing jobs. When `report.generate` (M4) is built, construct report keys from trusted client/job/attempt data; only the active lease can publish a result reference.
 12. Keep business payload JSON as validated UTF-8 text and preserve webhook numeric tokens. Scope mock capture idempotency to client and payment ID. Trim Redis only after checking group delivery positions, pending bounds, and durable DB state.
@@ -25,7 +25,7 @@ Build **Antriaga**, a distributed background job engine using **Go + Fiber v3, C
 
 ## Implementation handoff
 
-Start with the [implementation plan](docs/ai/implementation-plan.md) (Tasks 1–10 for Milestone 1). Match each task to the [verification matrix](docs/ai/verification.md), then capture evidence in the [worklog](docs/ai/worklog.md) and link material design choices in the [decision log](docs/ai/decisions.md).
+Core MVP (**M1–M3** and portfolio deliverables `a`, `b`, `c`, `d`, `e`, `f`, `g`, `i`) is implemented and merged on `master` (see [worklog](docs/ai/worklog.md)). For next increments, consult remaining deliverable `h` in the [implementation plan](docs/ai/implementation-plan.md) or the [post-MVP backlog](docs/post-mvp.md), verify against the [verification matrix](docs/ai/verification.md), and record decisions in [decisions.md](docs/ai/decisions.md).
 
 ## Working protocol (every coding task)
 

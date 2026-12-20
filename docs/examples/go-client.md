@@ -1,6 +1,6 @@
 # Contoh integrasi Go dengan `net/http`
 
-Contoh ini membuat job `email.send` melalui HTTP lalu membaca status-nya. Menggunakan **Go standard library**, bukan SDK Antriaga resmi. Contoh **belum diuji terhadap runtime Antriaga**; perlu menyesuaikan DTO jika response final berubah.
+Contoh ini membuat job `email.send` melalui HTTP menggunakan **Go standard library**, bukan SDK Antriaga resmi. Bentuk request/response (`POST /api/v1/jobs` → `202 Accepted` dengan envelope `{"data":{"id":...,"status":...}}`) sudah diselaraskan dengan DTO runtime aktual ([`job_dto.go`](../../internal/adapters/inbound/http/dto/job_dto.go)).
 
 ## Environment
 
@@ -91,7 +91,7 @@ func main() {
 }
 ```
 
-Untuk retry network error ketika POST, ulangi **body yang identik dan `Idempotency-Key` yang sama**. Jangan otomatis retry pada `401`, `403`, `409`, `422` atau rate-limit tanpa backoff. Untuk production, gunakan structured client telemetry, bounded retry, dan secret redaction.
+Untuk retry network error ketika POST, ulangi **body yang identik dan `Idempotency-Key` yang sama**. Jangan otomatis retry pada `400`, `401`, `403`, `409`, `413`, `422` atau rate-limit tanpa backoff. Untuk production, gunakan structured client telemetry, bounded retry, dan secret redaction.
 
 Baca [Quickstart](../getting-started/quickstart.md), [Errors](../reference/errors.md), dan [API](../reference/api.md).
 

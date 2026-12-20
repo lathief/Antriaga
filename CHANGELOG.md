@@ -1,6 +1,6 @@
 # Changelog
 
-Catat ini memuat perubahan dokumen dan kontrak blueprint yang sudah ditulis. Entri rilis runtime dicatat setelah implementasi dan verifikasi selesai.
+Catatan ini memuat riwayat implementasi Core MVP (M1–M3) serta perubahan dokumen dan kontrak blueprint. Rilis resmi bertag akan dicatat setelah tag versi pertama dipublikasikan.
 
 ## Unreleased — Milestone 3 Implementation & Portfolio Deliverables (`feat/phase-3-m3`)
 
@@ -128,4 +128,4 @@ Catat ini memuat perubahan dokumen dan kontrak blueprint yang sudah ditulis. Ent
 - [Rencana implementasi M1](docs/ai/implementation-plan.md), [matriks verifikasi](docs/ai/verification.md), [catatan keputusan](docs/ai/decisions.md), dan [format handoff](docs/ai/worklog.md).
 - [Backlog setelah MVP](docs/post-mvp.md) dengan prasyarat, pemicu, dan kriteria selesai per kandidat.
 
-Status runtime masih menunggu implementasi. Lihat [desain sistem](SYSTEM_DESIGN.md) untuk kontrak lengkap.
+Lihat [desain sistem](SYSTEM_DESIGN.md) dan [worklog](docs/ai/worklog.md) untuk kontrak lengkap dan bukti verifikasi M1–M3.

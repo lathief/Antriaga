@@ -1,6 +1,6 @@
-# Rencana implementasi Antriaga: Milestone 1, perbaikan dokumen, dan review desain
+# Rencana implementasi Antriaga: Milestone 1–3 & Deliverable Portofolio
 
-> Status semua task: **direncanakan** (belum ada yang dijalankan). Rencana ini menggantikan tiga kartu awal (ANT-01 sampai ANT-03), yang kini menjadi Task 2, Task 3 sampai 4, dan Task 7. Cakupan milestone lengkap ada di [blueprint §§21–22](../../SYSTEM_DESIGN.md) dan [§43 alur kerja](development-workflow.md). Rujukan §36–§44 berada di [development-workflow.md](development-workflow.md), rujukan lain ke [SYSTEM_DESIGN.md](../../SYSTEM_DESIGN.md).
+> **Status aktual:** Core MVP (**Milestone 1 Tasks 1–10**, **Milestone 2**, dan **Milestone 3**) serta deliverable portofolio **`a`, `b`, `c`, `d`, `e`, `f`, `g`, dan `i`** sudah **selesai dan ter-merge ke `master`** (lihat bukti verifikasi di [worklog](worklog.md)). Yang tersisa adalah deliverable **`h`** (workflow rilis GHCR) dan kandidat [backlog pasca-MVP](../post-mvp.md). Nomor Task 1–10 dipertahankan sebagai arsip rencana & referensi `worklog.md`/`decisions.md`. Rujukan §36–§44 berada di [development-workflow.md](development-workflow.md), rujukan lain ke [SYSTEM_DESIGN.md](../../SYSTEM_DESIGN.md).
 
 Ambil satu task pada satu waktu. Baca rujukannya, periksa kode dan migrasi yang ada, lalu cocokkan hasil dengan [matriks verifikasi](verification.md). Catat bukti dan langkah berikutnya di [worklog](worklog.md).
 
@@ -23,11 +23,9 @@ Proyek ini dipakai sebagai portofolio backend middle/senior. Karena itu cakupan 
 
 **Urutan nilai:** M1 selesai, lalu M2 dan M3 (worker, scheduler, reaper) dengan demo crash, lalu README portofolio dengan angka nyata, baru fitur tambahan.
 
-**Aturan bukti:** tidak ada klaim demo, status CI, atau angka ukur sebelum ada keluaran nyata. Semua deliverable di bagian [Deliverable portofolio](#deliverable-portofolio-direncanakan) berstatus **direncanakan** sampai dikerjakan dan dicatat di [worklog](worklog.md).
+**Aturan bukti:** tidak ada klaim demo, status CI, atau angka ukur sebelum ada keluaran nyata. Status tiap deliverable dicatat di bagian [Deliverable portofolio](#deliverable-portofolio) dengan bukti di [worklog](worklog.md).
 
-**Definisi selesai portofolio:** M1 sampai M3 selesai, ditambah deliverable a (demo crash), b (hasil ukur), dan c (README portofolio). M4 (report, MinIO, dan pengerasan lanjutan) opsional.
-
-**Jeda dokumen:** sampai Task 2 sampai 10 selesai, tidak ada dokumen baru selain `worklog.md`, `decisions.md`, dan `CHANGELOG.md`. Kontrak ditulis sekali di blueprint dan dokumen lain menaut ke sana.
+**Definisi selesai portofolio:** M1 sampai M3 selesai, ditambah deliverable a (demo crash), b (hasil ukur), dan c (README portofolio) — **seluruhnya sudah terpenuhi**. M4 (report, MinIO, dan pengerasan lanjutan) opsional.
 
 ## Keputusan masukan
 
@@ -35,10 +33,10 @@ Proyek ini dipakai sebagai portofolio backend middle/senior. Karena itu cakupan 
 |---|---|
 | Modul Go | `github.com/lathief/Antriaga` |
 | Lingkungan | Go dan Docker Desktop tersedia, jadi tes Testcontainers dijalankan |
-| Versi Go | Fiber v3.7.0 dan `gofiber/contrib/v3/swaggo` memakai `go 1.26.0`. Verifikasi `go version` ≥ 1.26 di Task 2 |
-| Dependensi dipin | Fiber v3.7.0, `swag` v1.16.6 (CLI dan library), `swaggo/files/v2` v2.0.2. Tidak memakai `@latest` |
-| Makefile di Windows | `fmt-check` pada §42.3 memakai `find` POSIX. Sediakan skrip `scripts/check.ps1` dan biarkan CI Linux memakai `gofmt -l` |
-| Folder `docs/` | Dipakai bersama output Swaggo. Jangan menghapus `docs/` saat regenerasi (§45.2) |
+| Versi Go | `go.mod` memakai `go 1.26.12` (Fiber `v3.7.0` dan `gofiber/contrib/v3/swaggo v1.0.20`) |
+| Dependensi dipin | Fiber `v3.7.0`, `go-sql-driver/mysql v1.9.3`, `go-redis/v9 v9.7.3`, `swag v1.16.6` (`swaggo/files/v2 v2.0.2` indirect). Tidak memakai `@latest` |
+| Makefile di Windows | Sediakan `scripts/check.ps1` untuk Windows; CI Linux (`.github/workflows/ci.yml`) menjalankan `gofmt -l`, `go vet`, `go test`, `swag-check`, `go build`, `go test -race`, `govulncheck`, dan `gitleaks` |
+| Folder `docs/` | Dipakai bersama output Swaggo (`docs/docs.go`, `docs/swagger.{json,yaml}`). Jangan menghapus Markdown di `docs/` saat regenerasi (§45.2) |
 
 ## Poin review awal (dibuktikan lewat tes)
 
@@ -89,9 +87,8 @@ Garis putus-putus adalah tahap setelah Task 10 yang belum dipecah menjadi task b
   - Setelah itu `go mod init github.com/lathief/Antriaga` dan pin dependensi.
   - Buat `cmd/api`, `internal/platform/config` (validasi dan pesan teredaksi), `internal/platform/logger` (slog JSON, redaksi, events), middleware request-id dan access log, serta `GET /health/live`.
   - Buat `Makefile`, `scripts/check.ps1`, `.golangci.yml`, `.env.example`, dan `.gitignore` (minimal `.env`, `bin/`, `coverage.out`) sebelum commit kode pertama.
-  - Buat `.github/workflows/ci.yml` yang benar-benar berjalan, bukan sekadar skeleton. Mulai dari `gofmt -l`, `go vet`, dan `go test`, lalu tambah `-race`, tes integrasi Testcontainers, dan `swag-check` seiring tersedianya tiap bagian. Tujuannya badge CI hijau di README sebagai bukti kualitas. Jangan menambah badge sebelum workflow pernah lulus di GitHub. Pisahkan job: job cepat (fmt, vet, unit test) pada setiap push, dan job lambat (integrasi Testcontainers, `-race`) dengan cache modul Go. Build memakai `-trimpath`.
-  - Tambahkan `govulncheck` dan secret scanning (`gitleaks`) ke workflow. `govulncheck` boleh dimulai sebagai langkah informatif (tidak menggagalkan build) lalu dijadikan gerbang setelah temuan awal ditangani.
-  - Rencana (belum diimplementasikan): setiap proses non-API (`worker` dan `maintenance`) membuka port kecil untuk `/metrics` dan liveness lewat variabel `METRICS_ADDR`. Diimplementasikan seiring tiap proses dibuat, bukan di Task 2.
+  - Buat `.github/workflows/ci.yml` yang benar-benar berjalan. Implementasi aktual menjalankan 3 job (`fast`: `go mod verify`, `gofmt -l`, `go vet`, `go test`, `swag-check`, `go build -trimpath ./cmd/...`; `race`: `go test -race ./... -count=1`; `security`: `govulncheck` informatif + `gitleaks`). Tes integrasi Testcontainers dijalankan lokal lewat `make test-integration` (belum dipasang sebagai job CI).
+  - Setiap proses non-API (`worker` dan `maintenance`) membuka listener `/metrics`, `/health/live`, dan `/health/ready` lewat variabel `METRICS_ADDR` (default `:9100`, terimplementasi di `internal/bootstrap/maintenance.go` dan `worker.go`).
 - **Tes:** redaksi log, config invalid gagal startup tanpa membocorkan nilai, `app.Test` untuk liveness, korelasi `request_id`, dan tes batas impor (domain/application tanpa Fiber/GORM/go-redis).
 - **Selesai ketika:** `go build ./cmd/...` dan `go test ./...` lulus, dan `/health/live` menjawab 200.
 - **Rujukan:** §§3–5, §14.3, §16.
@@ -113,7 +110,7 @@ Garis putus-putus adalah tahap setelah Task 10 yang belum dipecah menjadi task b
 - **Tujuan:** skema dan alur `migrate` yang teruji.
 - **Panduan:**
   - Buat migrasi 000001 sampai 000005 (up/down) sesuai §7 dan §27.2. Migrasi `job_events` (P2) tidak dibuat.
-  - Buat `deployments/Dockerfile` (stage `migrator` dan runtime non-root), `deployments/docker-compose.yml` (mysql sehat, lalu `migrate`, lalu `api`), dan target Makefile `up`, `down`, `migrate-*`. Pakai profil Compose `core` (bawaan) dan `obs` (Prometheus dan Grafana, ditambah saat metrik ada). Pin tag dan catat digest image dasar. `.env.example` hanya berisi nilai contoh tanpa rahasia nyata.
+  - Buat `deployments/Dockerfile` (stage `builder`, `migrator`, dan runtime non-root `alpine:3.21`), `deployments/docker-compose.yml` (service inti tanpa profil + profil `obs` untuk `prometheus` & `grafana`), dan target Makefile `up`, `down`, `migrate-*`. Tag image dasar dipin (belum mencantumkan digest `@sha256:`). `.env.example` hanya berisi nilai contoh tanpa rahasia nyata.
   - Set `stop_grace_period` untuk service worker di atas `WORKER_SHUTDOWN_GRACE` (mis. `40s`). Bawaan Compose 10 detik akan mem-SIGKILL worker sebelum drain 30 detik selesai. Lihat [deployment](../operations/deployment.md#grace-period-shutdown).
   - Tambah perintah seed lokal (mis. target `make seed`) yang membuat satu client demo dan mencetak key demo sekali. Khusus lingkungan lokal, harus menolak berjalan bila `APP_ENV` bukan `local`, dan ditandai jelas bukan untuk produksi. Dikerjakan setelah admin CLI (Task 5) tersedia, dan dipakai quickstart dan smoke Task 10.
 - **Tes pertama (spike pembuktian, sebelum Task 5):** buktikan perilaku MySQL 8.4 yang menjadi dasar lease (§9.2, §29.3 poin 8 dan 9). `UTC_TIMESTAMP(3)` dibaca sebagai statement terpisah setelah row lock. Transaksi yang menunggu lock menolak operasi saat expiry terlewati (`lease_expires_at <= db_now`). Batas `T-1ms`, `T`, dan `T+1ms` diperlakukan benar. Tabel minimal boleh dibuat di dalam tes. Catat hasilnya di [worklog](worklog.md). Jika perilaku berbeda dari blueprint, perbarui blueprint sebelum melanjutkan.
@@ -217,55 +214,39 @@ Garis putus-putus adalah tahap setelah Task 10 yang belum dipecah menjadi task b
 
 ## Risiko
 
-- Go 1.26 mungkin belum terpasang. Jika belum, Task 2 berhenti dan melapor.
 - Tes Testcontainers membutuhkan Docker Desktop berjalan. Jika tidak, hasilnya NOT RUN.
-- `make` biasanya tidak terpasang di Windows. Gunakan `scripts/check.ps1`.
-- `go test -race` di Windows butuh `CGO_ENABLED=1` dan kompiler C. Jika tidak ada, catat NOT RUN lokal dan jalankan di CI.
-- Parser API key harus memakai `SplitN(key, "_", 4)` karena secret base64url boleh memuat `_` (uji di Task 6).
-- **MySQL adalah titik tunggal kegagalan.** Ketersediaan sistem sama dengan ketersediaan MySQL. Target RPO dan RTO belum ditetapkan dan ditentukan setelah pengukuran. Catatannya ada di [deployment](../operations/deployment.md#ketersediaan-dan-titik-tunggal).
-- **Cakupan lebar dan risiko proyek mangkrak.** Empat job type, MinIO, tiga mock, metrik, dan fitur P1/P2 terlalu banyak untuk satu proyek solo. Mitigasi: ikuti [Prioritas portofolio](#prioritas-portofolio) dan jangan menambah fitur sebelum inti punya bukti.
-- **Rasio dokumen terhadap kode.** Saat ini dokumen jauh lebih banyak daripada kode, dan pengunjung repositori menilai dari kode, CI, dan demo. Mitigasi: kerjakan Task 2 sampai 10 sebelum menambah dokumen baru, dan hindari menyalin kode ke blueprint.
-- **Peran AI harus dapat dijelaskan lisan.** Pewawancara akan menanyakan bagian mana yang ditulis sendiri. Mitigasi: pastikan setiap keputusan konkurensi (lease, fencing, ACK, outbox) dapat dijelaskan tanpa membaca dokumen, dan siapkan jawaban jujur tentang peran AI.
+- `make` biasanya tidak terpasang di Windows; gunakan `scripts/check.ps1` serta skrip PowerShell lain di `scripts/*.ps1`.
+- `go test -race` di Windows butuh `CGO_ENABLED=1` dan kompiler C (terverifikasi lokal dengan GCC + `-p 1` untuk menghindari lock temp Windows Defender).
+- Parser API key memakai `SplitN(key, "_", 4)` karena secret base64url boleh memuat `_` (sudah diuji).
+- **MySQL adalah titik tunggal kegagalan.** Ketersediaan sistem sama dengan ketersediaan MySQL. Latihan backup/restore lokal sudah terukur (`dump=0.73s`, `restore/RTO=1.50s`), tetapi target RPO/RTO produksi tetap harus ditetapkan oleh operator. Lihat [deployment](../operations/deployment.md#ketersediaan-dan-titik-tunggal).
+- **Cakupan pasca-MVP.** Fitur opsional/P1/P2 (`payment.capture`, `report.generate`/MinIO, manual requeue, retensi/trimming, `job_events`) dikerjakan bertahap sesuai [backlog](../post-mvp.md) tanpa mengorbankan kestabilan Core MVP.
+- **Benchmark multi-host belum dilakukan.** Pengukuran lokal berjalan di 1 host Docker Desktop sehingga kontensi CPU/MySQL memengaruhi skenario 5 worker.
+- **Peran AI harus dapat dijelaskan lisan.** Pastikan setiap keputusan konkurensi (lease, fencing, ACK, outbox, lock ordering) dapat dijelaskan tanpa membaca dokumen.
 
-## Deliverable portofolio (direncanakan)
+## Deliverable portofolio
 
-Semua butir di bawah berstatus **direncanakan**. Tidak ada yang ditulis atau dijalankan di snapshot ini.
+Status deliverable per snapshot `master` saat ini (bukti lengkap di [worklog](worklog.md)):
 
-| Kode | Deliverable | Kapan | Bukti selesai |
+| Kode | Deliverable | Status | Bukti selesai |
 |---|---|---|---|
-| a | Skrip demo crash satu perintah (mis. `make demo-crash` atau `scripts/demo-crash.ps1`) yang membunuh worker di tengah job dan menampilkan log recovery `reaper.job_recovered` untuk `job_id` yang sama | M3 | Keluaran skrip dan log nyata dicatat di worklog, termasuk jumlah job, jumlah worker yang dibunuh, dan hitungan state akhir di MySQL (target: tidak ada job yang hilang) |
-| b | Load generator dan halaman hasil ukur: job per detik pada 1 vs 5 worker, p95 queue wait, waktu pemulihan, tulis heartbeat per detik, jumlah duplikasi efek yang terdeteksi, serta varian antrean MySQL saja sebagai pembanding wajib ([ADR-0001](../../design/adr/ADR-0001-redis-streams-dengan-mysql-outbox.md)) | Akhir M3 | Angka berasal dari keluaran nyata, dengan profil beban dan spesifikasi mesin dicatat |
-| c | README portofolio: diagram arsitektur satu layar, alasan proyek ada, tabel trade-off ringkas, cara menjalankan dalam tiga perintah, hasil demo, dan hasil ukur | Setelah a dan b | Tidak ditulis sekarang karena belum ada bukti |
-| d | Ringkasan arsitektur dan README versi bahasa Inggris. Kode, nama event, dan komentar kode memakai bahasa Inggris | Bersama c | Tautan dua bahasa dari README |
-| e | **Selesai (dokumentasi):** §36–§44 dipindah ke [development-workflow.md](development-workflow.md) dengan nomor bagian dipertahankan. §39–§41 (daftar skill dan prompt pack) dihapus | Branch `docs/simplify-scope` | Pemeriksa tautan 0 rusak dan rujukan §36–§44 menaut ke dokumen baru |
-| f | Dokumen "Pembanding alternatif" dan "Jawaban wawancara" (lihat di bawah). Kerangka pembanding sudah ada di [ADR-0001](../../design/adr/ADR-0001-redis-streams-dengan-mysql-outbox.md), dan halaman [produk](../product.md) memuat pengguna dan metrik sukses | Kerangka sekarang, angka setelah pengukuran | Bagian angka diisi dari hasil b |
-| g | Satu dashboard Grafana (berkas JSON) dan berkas aturan alert (berkas, bukan hanya teks di dokumen), berdasarkan metrik di [monitoring](../operations/monitoring.md) | M3 | Berkas ada di repositori dan dimuat otomatis (provisioning) oleh profil Compose `obs`. Tangkapan layar atau keluaran nyata dicatat di worklog |
-| h | Image berversi yang dipublikasikan ke GHCR pada rilis pertama, lewat workflow rilis dengan tag semver manual dan catatan rilis dari `CHANGELOG.md` | Rilis pertama, setelah M3 | Tag rilis dan workflow rilis yang pernah lulus |
-| i | Skrip backup dan restore MySQL yang diuji: restore ke instance kosong, bandingkan jumlah baris per tabel, dan catat waktunya | M3 | Keluaran skrip, jumlah baris sebelum dan sesudah, serta waktu restore dicatat di worklog. RPO dan RTO ditetapkan dari hasil ini |
+| a | Skrip demo crash satu perintah (`scripts/demo-crash.ps1`, `make demo-crash`) yang men-`SIGKILL` 1 dari 2 worker di tengah 12 job `webhook.deliver` | **Selesai** (M3) | `12/12 completed`, `0` job hilang (tercatat di `worklog.md`) |
+| b | Load generator (`cmd/loadgen`) dan skrip benchmark (`scripts/bench.ps1`, `make bench`) untuk Antriaga 1 vs 5 worker + baseline wajib MySQL-only `SKIP LOCKED` ([ADR-0001](../../design/adr/ADR-0001-redis-streams-dengan-mysql-outbox.md)) | **Selesai** (M3) | Hasil ukur 200 job dicatat di `README.md`, `comparison-and-interview.md`, dan `worklog.md` |
+| c | README portofolio (`README.md`): diagram satu layar, trade-off, 3 perintah quickstart, hasil demo & ukur nyata | **Selesai** (M3) | [`README.md`](../../README.md) |
+| d | README versi bahasa Inggris (`README.en.md`); kode, event, dan komentar dalam bahasa Inggris | **Selesai** (M3) | [`README.en.md`](../../README.en.md) |
+| e | Pemindahan §36–§44 ke [development-workflow.md](development-workflow.md) & penghapusan §39–§41 | **Selesai** (`docs/simplify-scope`) | Tautan 0 rusak & rujukan §36–§44 cocok |
+| f | Dokumen "Pembanding alternatif" dan "Jawaban wawancara" berbasis angka ukur nyata | **Selesai** (M3) | [`docs/architecture/comparison-and-interview.md`](../architecture/comparison-and-interview.md) & [`docs/product.md`](../product.md) |
+| g | Dashboard Grafana JSON (`antriaga-overview.json`), provisioning, dan alert rules (`alerts.yml`) di profil Compose `obs` | **Selesai** (M3) | `deployments/prometheus/` & `deployments/grafana/`; diverifikasi hidup (`Prometheus 200`, `Grafana 11.5.2 ok`) |
+| h | Image berversi yang dipublikasikan ke GHCR pada rilis pertama, lewat workflow rilis dengan tag semver manual dan catatan rilis dari `CHANGELOG.md` | **Belum (tersisa)** | Menunggu pembuatan workflow rilis GHCR dan tag semver pertama |
+| i | Skrip backup dan restore MySQL (`scripts/backup-restore-test.ps1`, `make backup-restore-test`) dengan verifikasi paritas baris per tabel | **Selesai** (M3) | 5/5 tabel cocok 100% pasca-restore (`dump=0.73s`, `restore/RTO=1.50s`) |
 
-### Metrik dasar dibangun bersama M2 dan M3
+### Metrik dasar (terimplementasi di M2–M3)
 
-Metrik Prometheus dasar tidak menunggu M4. Bangun bersama worker dan dispatcher: `antriaga_queue_depth`, `antriaga_outbox_oldest_pending_seconds`, `antriaga_worker_inflight`, `antriaga_worker_lease_lost_total`, `antriaga_outbox_pending`, dan `antriaga_pel_undecodable`. Metrik ini juga menjadi bahan untuk deliverable b. Satu dashboard Grafana kecil bersifat opsional.
-
-### Kerangka dokumen pembanding dan jawaban wawancara (deliverable f)
-
-**Pembanding alternatif.** Satu tabel per alternatif dengan kolom: apa yang lebih sederhana, apa yang hilang, dan kapan alternatif itu lebih tepat.
-- MySQL sebagai queue dengan `SKIP LOCKED` saja (satu dependensi).
-- Redis saja (tanpa MySQL sebagai sumber kebenaran).
-- Kafka atau NATS JetStream.
-- Library siap pakai seperti Asynq atau River.
-
-**Jawaban wawancara.** Kerangka pertanyaan dengan jawaban jujur, dan kolom angka kosong sampai ada pengukuran:
-- Mengapa Redis Streams ditambah outbox MySQL, dan apa konsekuensinya (dua sumber kebenaran, kompleksitas recovery).
-- Bottleneck MySQL dari claim, heartbeat, dan finalisasi. Batas job per detik: *diisi setelah pengukuran*.
-- Konsekuensi lock row client pada admisi (submit per client diserialkan) dan kapan itu menjadi masalah: *diisi setelah pengukuran*.
-- Apa yang berbeda bila memakai Kafka atau JetStream.
-- Peran AI dalam proyek ini dan bagian yang dapat dijelaskan tanpa membaca dokumen.
+Metrik Prometheus dasar sudah terimplementasi di `internal/platform/metrics/metrics.go` (`antriaga_jobs_created_total`, `antriaga_api_rejected_total`, `antriaga_outbox_pending`, `antriaga_outbox_oldest_pending_seconds`, `antriaga_queue_depth`, `antriaga_redis_publish_errors_total`, `antriaga_pel_undecodable`, `antriaga_jobs_completed_total`, `antriaga_jobs_dead_total`, `antriaga_jobs_retried_total`, `antriaga_worker_inflight`, `antriaga_worker_available_slots`, `antriaga_worker_lease_lost_total`, `antriaga_redis_ack_errors_total`, `antriaga_db_commit_errors_total`, serta `antriaga_api_auth_failed_total` yang sudah terdaftar di registry). Lihat [monitoring](../operations/monitoring.md).
 
 ### Opsi: requeue dead job sederhana ke MVP
 
-Requeue manual `dead` sekarang berstatus P1 ([backlog](../post-mvp.md)). Reviewer dapat menganggap operasi dead job tanpa requeue kurang lengkap. **Keputusan ditunda ke akhir M3:** jika waktu cukup, ambil varian paling sederhana (job baru tertaut ke asal sesuai §31, scope dan owner diperiksa) dan catat keputusan di [decisions](decisions.md). Jika tidak, tetap P1.
+**Keputusan akhir M3:** requeue manual `dead` tetap di **P1** ([backlog](../post-mvp.md)) agar Core MVP M1–M3 tetap fokus pada jalur inti yang teruji penuh.
 
-## Setelah M1
+## Setelah M1 (M2–M3 Selesai)
 
-Pecah M2 dan M3 menjadi task dispatcher, worker, scheduler/retry, dan recovery. Gunakan [matriks verifikasi](verification.md) untuk menulis kriteria penerimaan. Ide di luar MVP ada di [backlog setelah MVP](../post-mvp.md). Proses `maintenance` (scheduler, dispatcher, dan reaper sebagai tiga loop dalam satu proses) dibangun bertahap: dispatcher di M2, scheduler dan reaper di M3. Nomor Task 1 sampai 10 tidak berubah, sehingga rujukan di worklog dan decisions tetap valid.
+Milestone 2 (`feat/phase-2-m2`) dan Milestone 3 (`feat/phase-3-m3`) telah selesai diimplementasikan dan digabungkan ke `master`. Proses `cmd/maintenance` menjalankan **empat loop** dalam satu binary: `dispatcher` (dibangun di M2), serta `scheduler`, `reaper`, dan `reconciler` (dibangun di M3). Pekerjaan selanjutnya memilih dari deliverable **`h`** (rilis GHCR) atau [backlog pasca-MVP](../post-mvp.md).
