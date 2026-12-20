@@ -1695,7 +1695,7 @@ Aturan implementasi:
 | Reconciler | `reconciler.invariant_violation` | ERROR | Job `queued` memiliki outbox hilang atau `published` tanpa `published_stream_id` |
 | Semua | `component.started`, `component.stopping`, `component.stopped` | INFO | Proses startup, menerima shutdown, selesai drain; sertakan service/component/instance_id |
 
-*(Catatan: `EventJobRejected` didefinisikan di `internal/platform/logger/events.go` namun tidak di-emit pada handler saat ini; error siklus scheduler/reaper dicatat pada level WARN dengan `error_code`. Pada `scheduler`/`reaper`/`reconciler`, field jenis job & status sebelumnya dicatat sebagai `type` dan `previous_status`.)*
+*(Catatan: penolakan request API dicatat melalui `http.request_completed` dan metrik `antriaga_api_rejected_total{reason}`; error siklus scheduler/reaper dicatat pada level WARN dengan `error_code`. Pada `scheduler`/`reaper`/`reconciler`, field jenis job & status sebelumnya dicatat sebagai `type` dan `previous_status`.)*
 
 Event success ber-volume besar dapat di-sample *hanya bila* metrik agregat tetap akurat dan informasi audit durable (`jobs`/`job_attempts`) tetap tersimpan. Event error, `dead`, retry, lease lost, dan recovery jangan di-sample secara acak pada MVP.
 
